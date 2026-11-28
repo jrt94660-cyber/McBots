@@ -56,6 +56,7 @@ names:
   - Kyrova
 
 # Number of bot accounts assigned to each LuckPerms primary group.
+# Default setup spawns 20 bots, all assigned to the default group.
 # Edit these values, then run /bot spawnconfigured.
 # All groups must already exist in LuckPerms. Counts are independent quotas.
 rank-bots:
@@ -73,7 +74,7 @@ rank-bots:
   media+: 0
   media: 0
   booster: 0
-  default: 0
+  default: 20
 
 behavior:
   roam: true
