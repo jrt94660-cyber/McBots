@@ -30,9 +30,15 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         if (getServer().getOnlineMode()) {
             getLogger().severe("McBots requires online-mode=false for offline bot profiles. Bot connections are disabled.");
         } else {
-            botManager.start();
-            chatManager.start();
-            getLogger().info("McBots 2.1.1 enabled. Network-connected bot clients are ready.");
+            String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+            if (!serverVersion.startsWith("26.3")
+                    && getServer().getPluginManager().getPlugin("ViaVersion") == null) {
+                getLogger().severe("This McBots build uses the 26.3 client protocol. Install ViaVersion (with a build compatible with this server) to translate bot connections on " + serverVersion + ".");
+            } else {
+                botManager.start();
+                chatManager.start();
+                getLogger().info("McBots 2.2.0 enabled for Minecraft " + serverVersion + ".");
+            }
         }
     }
 
@@ -62,7 +68,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.1.1");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.0");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
             sender.sendMessage(ChatColor.YELLOW + "/bot remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
