@@ -1,0 +1,6 @@
+# Chat behavior defaults (main values are in config.yml)
+language: en
+style: casual
+lowercase-preference: 0.7
+allow-slang: true
+max-replies-per-question: 2
