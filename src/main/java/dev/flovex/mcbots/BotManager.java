@@ -1,22 +1,53 @@
 package dev.flovex.mcbots;
 
-import org.bukkit.*;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.entity.*;
-import org.bukkit.inventory.EntityEquipment;
-import org.bukkit.inventory.ItemStack;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
+import org.geysermc.mcprotocollib.network.ClientSession;
+import org.geysermc.mcprotocollib.network.Session;
+import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
+import org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent;
+import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory;
+import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
+import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
+import org.geysermc.mcprotocollib.protocol.SessionService;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
 
-import java.util.*;
+import java.net.InetSocketAddress;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
-public final class BotManager {
+public final class BotManager implements Listener {
     private final RealPlayersAI plugin;
-    private final Map<UUID, BotProfile> bots = new LinkedHashMap<>();
+    private final Map<String, BotConnection> connections = new LinkedHashMap<>();
+    private final Map<String, Location> pendingSpawns = new HashMap<>();
     private final Set<String> usedNames = new HashSet<>();
-    private BukkitTask brainTask;
     private List<String> configuredNames;
+    private BukkitTask brainTask;
+    private long tick;
 
     public BotManager(RealPlayersAI plugin) {
         this.plugin = plugin;
@@ -24,162 +55,228 @@ public final class BotManager {
     }
 
     public void reload() {
-        plugin.reloadConfig();
-        if (!new java.io.File(plugin.getDataFolder(), "bots.yml").exists()) plugin.saveResource("bots.yml", false);
         configuredNames = plugin.getConfig().getStringList("names");
-        if (configuredNames.isEmpty()) configuredNames = List.of("Kairoz", "xNexify", "Vyntr", "ItsRenz", "KyroFN", "Jaxen", "Noxify", "Zyro", "Renzqt", "Klyro", "Vexon", "Drayx");
+        if (configuredNames.isEmpty()) configuredNames = List.of("Kairoz", "xNexify", "Vyntr", "ItsRenz", "KyroFN", "Jaxen", "Noxify", "Zyro");
     }
 
     public void start() {
         if (brainTask != null) brainTask.cancel();
-        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 10L);
+        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBots, 40L, 10L);
     }
 
     public int spawn(Player owner, int requested) {
-        int max = plugin.getConfig().getInt("bots.max-count", 12);
-        int amount = Math.min(requested, Math.max(0, max - bots.size()));
-        int spawned = 0;
+        if (Bukkit.getOnlineMode()) return 0;
+        int max = Math.max(1, plugin.getConfig().getInt("bots.max-count", 12));
+        int amount = Math.min(requested, Math.max(0, max - connections.size()));
+        int started = 0;
         for (int i = 0; i < amount; i++) {
-            Location location = findSpawn(owner.getLocation());
             String name = nextName();
-            if (location == null || name == null) break;
-            Zombie entity = location.getWorld().spawn(location, Zombie.class, zombie -> {
-                zombie.setAdult();
-                zombie.setCustomName(ChatColor.WHITE + name);
-                zombie.setCustomNameVisible(true);
-                zombie.setPersistent(true);
-                zombie.setCanPickupItems(false);
-                zombie.setRemoveWhenFarAway(false);
-                zombie.setSilent(false);
-                zombie.setMaxHealth( plugin.getConfig().getDouble("bots.health", 30.0));
-                zombie.setHealth(zombie.getMaxHealth());
-                zombie.setTarget(null);
-                equip(zombie);
-            });
-            bots.put(entity.getUniqueId(), new BotProfile(name, entity.getUniqueId(),
-                    plugin.getConfig().getString("bots.default-skill", "casual")));
-            spawned++;
+            if (name == null) break;
+            Location spawn = findSpawn(owner.getLocation());
+            if (spawn == null) break;
+            connect(name, spawn);
+            started++;
         }
-        return spawned;
+        return started;
+    }
+
+    private void connect(String name, Location spawn) {
+        String host = plugin.getConfig().getString("connection.host", "127.0.0.1");
+        int configuredPort = plugin.getConfig().getInt("connection.port", 0);
+        int port = configuredPort > 0 ? configuredPort : Bukkit.getPort();
+        if (host == null || host.isBlank() || port < 1 || port > 65535) {
+            plugin.getLogger().severe("Invalid connection.host/connection.port configuration.");
+            usedNames.remove(name.toLowerCase(Locale.ROOT));
+            return;
+        }
+
+        pendingSpawns.put(key(name), spawn.clone());
+        try {
+            MinecraftProtocol protocol = new MinecraftProtocol(name);
+            ClientSession session = ClientNetworkSessionFactory.factory()
+                    .setRemoteSocketAddress(new InetSocketAddress(host, port))
+                    .setProtocol(protocol)
+                    .create();
+            session.setFlag(MinecraftConstants.SESSION_SERVICE_KEY, new SessionService());
+            BotConnection connection = new BotConnection(name, session);
+            connections.put(key(name), connection);
+            session.addListener(new SessionAdapter() {
+                @Override
+                public void packetReceived(Session ignored, org.geysermc.mcprotocollib.network.packet.Packet packet) {
+                    if (packet instanceof ClientboundLoginPacket) {
+                        plugin.getLogger().info("Bot client logged in: " + name);
+                    }
+                }
+
+                @Override
+                public void disconnected(DisconnectedEvent event) {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        connections.remove(key(name));
+                        pendingSpawns.remove(key(name));
+                        usedNames.remove(key(name));
+                        plugin.getLogger().info("Bot client disconnected: " + name);
+                    });
+                }
+            });
+            session.connect();
+        } catch (Exception exception) {
+            connections.remove(key(name));
+            pendingSpawns.remove(key(name));
+            usedNames.remove(key(name));
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not connect bot " + name, exception);
+        }
+    }
+
+    @EventHandler
+    public void onBotJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        String key = key(player.getName());
+        if (!connections.containsKey(key)) return;
+        Location spawn = pendingSpawns.remove(key);
+        if (spawn != null) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (!player.isOnline()) return;
+                player.teleportAsync(spawn).thenRun(() -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!player.isOnline()) return;
+                    player.setGameMode(GameMode.SURVIVAL);
+                    equip(player);
+                }));
+            }, 2L);
+        }
+    }
+
+    @EventHandler
+    public void onBotQuit(PlayerQuitEvent event) {
+        String key = key(event.getPlayer().getName());
+        if (!connections.containsKey(key)) return;
+        pendingSpawns.remove(key);
+    }
+
+    private void equip(Player player) {
+        if (!plugin.getConfig().getBoolean("bots.equip-default-gear", true)) return;
+        player.getInventory().clear();
+        player.getInventory().setHelmet(new ItemStack(Material.NETHERITE_HELMET));
+        player.getInventory().setChestplate(new ItemStack(Material.NETHERITE_CHESTPLATE));
+        player.getInventory().setLeggings(new ItemStack(Material.NETHERITE_LEGGINGS));
+        player.getInventory().setBoots(new ItemStack(Material.NETHERITE_BOOTS));
+        player.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
+    }
+
+    private void tickBots() {
+        tick += 10;
+        double range = plugin.getConfig().getDouble("combat.target-range", 20.0);
+        for (String name : new ArrayList<>(connections.keySet())) {
+            Player bot = Bukkit.getPlayerExact(connections.get(name).name());
+            if (bot == null || !bot.isOnline() || bot.isDead()) continue;
+            if (tick % 40 == 0 && plugin.getConfig().getBoolean("behavior.roam", true)) roam(bot);
+            if (!plugin.getConfig().getBoolean("combat.enabled", true)) continue;
+            Player target = bot.getWorld().getPlayers().stream()
+                    .filter(p -> !isBot(p) && p.isOnline() && !p.isDead() && p.getGameMode() != GameMode.SPECTATOR)
+                    .filter(p -> p.getLocation().distanceSquared(bot.getLocation()) <= range * range)
+                    .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(bot.getLocation())))
+                    .orElse(null);
+            if (target != null && bot.getLocation().distanceSquared(target.getLocation()) <= 10.24 && tick % 20 == 0) {
+                bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
+                bot.swingMainHand();
+                target.damage(plugin.getConfig().getDouble("combat.base-damage", 4.0), bot);
+            }
+        }
+    }
+
+    private void roam(Player bot) {
+        Location current = bot.getLocation();
+        World world = current.getWorld();
+        if (world == null) return;
+        int dx = ThreadLocalRandom.current().nextInt(-3, 4);
+        int dz = ThreadLocalRandom.current().nextInt(-3, 4);
+        if (dx == 0 && dz == 0) return;
+        Location destination = current.clone().add(dx, 0, dz);
+        destination.setY(world.getHighestBlockYAt(destination) + 1);
+        if (!destination.getBlock().isPassable() || !destination.clone().add(0, 1, 0).getBlock().isPassable()) return;
+        destination.setYaw(current.getYaw());
+        destination.setPitch(current.getPitch());
+        bot.teleportAsync(destination);
     }
 
     private Location findSpawn(Location center) {
         World world = center.getWorld();
         if (world == null) return null;
-        for (int attempt = 0; attempt < 20; attempt++) {
-            int dx = ThreadLocalRandom.current().nextInt(-8, 9);
-            int dz = ThreadLocalRandom.current().nextInt(-8, 9);
-            Location candidate = center.clone().add(dx, 0, dz);
+        for (int attempt = 0; attempt < 24; attempt++) {
+            Location candidate = center.clone().add(ThreadLocalRandom.current().nextInt(-5, 6), 0,
+                    ThreadLocalRandom.current().nextInt(-5, 6));
             candidate.setY(world.getHighestBlockYAt(candidate) + 1);
-            if (candidate.getBlock().isPassable() && candidate.clone().add(0, 1, 0).getBlock().isPassable()
-                    && candidate.getBlock().getLightLevel() >= 0) return candidate;
+            if (candidate.getBlock().isPassable() && candidate.clone().add(0, 1, 0).getBlock().isPassable()) return candidate;
         }
         return center.clone().add(2, 0, 2);
     }
 
     private String nextName() {
-        List<String> available = configuredNames.stream()
-                .filter(n -> n != null && n.matches("[A-Za-z0-9_]{3,16}") && !usedNames.contains(n.toLowerCase(Locale.ROOT)))
-                .toList();
-        if (available.isEmpty()) return null;
-        String name = available.get(ThreadLocalRandom.current().nextInt(available.size()));
-        usedNames.add(name.toLowerCase(Locale.ROOT));
-        return name;
+        return configuredNames.stream()
+                .filter(n -> n != null && n.matches("[A-Za-z0-9_]{3,16}") && !usedNames.contains(key(n)))
+                .findFirst().map(n -> {
+                    usedNames.add(key(n));
+                    return n;
+                }).orElse(null);
     }
 
-    private void equip(Zombie zombie) {
-        EntityEquipment equipment = zombie.getEquipment();
-        if (equipment == null) return;
-        equipment.setHelmet(new ItemStack(Material.NETHERITE_HELMET));
-        equipment.setChestplate(new ItemStack(Material.NETHERITE_CHESTPLATE));
-        equipment.setLeggings(new ItemStack(Material.NETHERITE_LEGGINGS));
-        equipment.setBoots(new ItemStack(Material.NETHERITE_BOOTS));
-        equipment.setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
-        equipment.setHelmetDropChance(0);
-        equipment.setChestplateDropChance(0);
-        equipment.setLeggingsDropChance(0);
-        equipment.setBootsDropChance(0);
-        equipment.setItemInMainHandDropChance(0);
-    }
-
-    private void tick() {
-        double range = plugin.getConfig().getDouble("bots.target-range", 18.0);
-        for (Iterator<Map.Entry<UUID, BotProfile>> it = bots.entrySet().iterator(); it.hasNext();) {
-            Map.Entry<UUID, BotProfile> entry = it.next();
-            Entity raw = Bukkit.getEntity(entry.getKey());
-            if (!(raw instanceof Zombie bot) || !bot.isValid() || bot.isDead()) {
-                usedNames.remove(entry.getValue().name().toLowerCase(Locale.ROOT));
-                it.remove();
-                continue;
-            }
-            if (bot.getWorld().getName().equalsIgnoreCase("world_nether") && !plugin.getConfig().getBoolean("bots.allow-nether", true)) continue;
-            Player target = bot.getWorld().getPlayers().stream()
-                    .filter(p -> !p.isDead() && !p.getGameMode().equals(GameMode.SPECTATOR))
-                    .filter(p -> p.getLocation().distanceSquared(bot.getLocation()) <= range * range)
-                    .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(bot.getLocation())))
-                    .orElse(null);
-            if (target != null && plugin.getConfig().getBoolean("combat.attack-nearby-players", true)) {
-                bot.setTarget(target);
-                chooseWeapon(bot, target);
-            } else {
-                bot.setTarget(null);
-            }
-        }
-    }
-
-    private void chooseWeapon(Zombie bot, Player target) {
-        EntityEquipment equipment = bot.getEquipment();
-        if (equipment == null) return;
-        String style = plugin.getConfig().getString("combat.default-style", "sword").toLowerCase(Locale.ROOT);
-        Material weapon = switch (style) {
-            case "axe" -> Material.NETHERITE_AXE;
-            case "mace" -> Material.MACE;
-            default -> Material.NETHERITE_SWORD;
-        };
-        if (equipment.getItemInMainHand().getType() != weapon)
-            equipment.setItemInMainHand(new ItemStack(weapon));
+    public boolean sendChat(String name, String message) {
+        BotConnection connection = connections.get(key(name));
+        if (connection == null || !connection.session().isConnected()) return false;
+        String safe = message.length() > 256 ? message.substring(0, 256) : message;
+        connection.session().send(new ServerboundChatPacket(safe, Instant.now().toEpochMilli(), 0L, null, 0, new BitSet(), 0));
+        return true;
     }
 
     public int remove(int amount) {
         int removed = 0;
-        Iterator<Map.Entry<UUID, BotProfile>> it = bots.entrySet().iterator();
-        while (it.hasNext() && removed < amount) {
-            Map.Entry<UUID, BotProfile> entry = it.next();
-            Entity entity = Bukkit.getEntity(entry.getKey());
-            if (entity != null) entity.remove();
-            usedNames.remove(entry.getValue().name().toLowerCase(Locale.ROOT));
-            it.remove();
+        for (String name : new ArrayList<>(connections.keySet())) {
+            if (removed >= amount) break;
+            disconnect(name);
             removed++;
         }
         return removed;
     }
 
-    public int removeAll() {
-        int count = bots.size();
-        for (UUID id : new ArrayList<>(bots.keySet())) {
-            Entity entity = Bukkit.getEntity(id);
-            if (entity != null) entity.remove();
+    private void disconnect(String key) {
+        BotConnection connection = connections.remove(key);
+        pendingSpawns.remove(key);
+        if (connection != null) {
+            Player player = Bukkit.getPlayerExact(connection.name());
+            if (player != null) player.kick(Component.text("Bot removed by server administrator."));
+            connection.session().disconnect(Component.text("Bot removed by server administrator."));
         }
-        bots.clear();
-        usedNames.clear();
+        usedNames.remove(key);
+    }
+
+    public int removeAll() {
+        int count = connections.size();
+        for (String key : new ArrayList<>(connections.keySet())) disconnect(key);
         return count;
     }
 
-    public int count() { return bots.size(); }
-    public List<String> names() { return bots.values().stream().map(BotProfile::name).toList(); }
-    public boolean isBot(Entity entity) { return entity != null && bots.containsKey(entity.getUniqueId()); }
+    public void shutdown() {
+        if (brainTask != null) brainTask.cancel();
+        removeAll();
+    }
 
-    public Optional<BotProfile> randomBot() {
-        if (bots.isEmpty()) return Optional.empty();
-        List<BotProfile> profiles = new ArrayList<>(bots.values());
-        return Optional.of(profiles.get(ThreadLocalRandom.current().nextInt(profiles.size())));
+    public boolean isBot(Player player) { return player != null && connections.containsKey(key(player.getName())); }
+    public int count() { return (int) connections.values().stream().filter(c -> c.session().isConnected()).count(); }
+    public List<String> names() { return connections.values().stream().map(BotConnection::name).toList(); }
+
+    public Optional<String> randomBotName() {
+        List<String> names = new ArrayList<>(connections.values().stream().map(BotConnection::name).toList());
+        return names.isEmpty() ? Optional.empty() : Optional.of(names.get(ThreadLocalRandom.current().nextInt(names.size())));
     }
 
     public String describe(String name) {
-        return bots.values().stream().filter(b -> b.name().equalsIgnoreCase(name)).findFirst()
-                .map(b -> ChatColor.AQUA + b.name() + ChatColor.GRAY + " | skill: " + b.skill() + " | entity: server-side NPC")
-                .orElse(ChatColor.RED + "Bot not found.");
+        BotConnection connection = connections.get(key(name));
+        if (connection == null) return "Bot not found.";
+        Player player = Bukkit.getPlayerExact(connection.name());
+        return "Bot " + connection.name() + " | connection: " + (connection.session().isConnected() ? "connected" : "connecting")
+                + " | player entity: " + (player == null ? "not joined" : "online");
     }
 
-    public record BotProfile(String name, UUID entityId, String skill) {}
+    private String key(String name) { return name.toLowerCase(Locale.ROOT); }
+
+    private record BotConnection(String name, ClientSession session) {}
 }
