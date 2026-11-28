@@ -125,7 +125,7 @@ public final class BotManager implements Listener {
         if (!plugin.isEnabled() || spawnChunkLoadInFlight || spawnQueue.isEmpty()) return;
         SpawnRequest request = spawnQueue.peekFirst();
         if (request == null) return;
-        if (!request.world().isWorldLoaded()) {
+        if (Bukkit.getWorld(request.world().getUID()) == null) {
             dropSpawnRequest(request, "world is no longer loaded");
             return;
         }
