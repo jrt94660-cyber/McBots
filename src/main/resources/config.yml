@@ -1,10 +1,15 @@
-# RealPlayersAI main settings
+# McBots 2.0.0
+# This plugin opens real offline-mode Java client connections to this Paper server.
+connection:
+  # 127.0.0.1 is correct when the plugin and server run in the same JVM/host.
+  host: "127.0.0.1"
+  # 0 uses the server's configured listening port.
+  port: 0
+
 bots:
   max-count: 12
-  health: 30.0
-  target-range: 18.0
-  default-skill: casual
-  allow-nether: true
+  equip-default-gear: true
+
 names:
   - Kairoz
   - xNexify
@@ -18,9 +23,15 @@ names:
   - Klyro
   - Vexon
   - Drayx
+
+behavior:
+  roam: true
+
 combat:
-  attack-nearby-players: true
-  default-style: sword # sword, axe, mace (equipment selection only in this build)
+  enabled: true
+  target-range: 20.0
+  base-damage: 4.0
+
 chat:
   enabled: true
   ambient-interval-seconds: 180
