@@ -3,4 +3,4 @@ language: en
 style: casual
 lowercase-preference: 0.7
 allow-slang: true
-max-replies-per-question: 2
+max-replies-per-question: 2\nmax-replies-per-message: 2\nreply-to-all-player-chat: true
