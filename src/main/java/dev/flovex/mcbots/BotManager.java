@@ -17,6 +17,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 import org.geysermc.mcprotocollib.network.ClientSession;
 import org.geysermc.mcprotocollib.network.Session;
 import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
@@ -50,6 +51,7 @@ public final class BotManager implements Listener {
     private final Map<String, BotConnection> connections = new ConcurrentHashMap<>();
     private final Map<String, Location> pendingSpawns = new HashMap<>();
     private final Map<String, String> pendingRanks = new HashMap<>();
+    private final Map<String, Location> roamTargets = new ConcurrentHashMap<>();
     private final Set<String> usedNames = new HashSet<>();
     private List<String> configuredNames;
     private BukkitTask brainTask;
@@ -285,25 +287,56 @@ public final class BotManager implements Listener {
 
     private void tickBots() {
         tick += 10;
-        double range = plugin.getConfig().getDouble("combat.target-range", 20.0);
+        double range = Math.max(4.0, plugin.getConfig().getDouble("combat.target-range", 20.0));
         for (String name : new ArrayList<>(connections.keySet())) {
             try {
                 BotConnection connection = connections.get(name);
                 if (connection == null) continue;
                 Player bot = Bukkit.getPlayerExact(connection.name());
-                if (bot == null || !bot.isOnline() || bot.isDead()) continue;
-                if (tick % 40 == 0 && plugin.getConfig().getBoolean("behavior.roam", true)) roam(bot);
-                if (!plugin.getConfig().getBoolean("combat.enabled", true)) continue;
-                Player target = bot.getWorld().getPlayers().stream()
-                        .filter(p -> !isBot(p) && p.isOnline() && !p.isDead() && p.getGameMode() != GameMode.SPECTATOR)
-                        .filter(p -> p.getLocation().distanceSquared(bot.getLocation()) <= range * range)
-                        .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(bot.getLocation())))
-                        .orElse(null);
-                if (target != null && bot.getLocation().distanceSquared(target.getLocation()) <= 10.24 && tick % 20 == 0) {
-                    bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
-                    bot.swingMainHand();
-                    bot.attack(target);
+                if (bot == null || !bot.isOnline() || bot.isDead() || bot.getGameMode() == GameMode.SPECTATOR) continue;
+
+                Player target = null;
+                if (plugin.getConfig().getBoolean("combat.enabled", true)) {
+                    target = bot.getWorld().getPlayers().stream()
+                            .filter(player -> !isBot(player) && player.isOnline() && !player.isDead()
+                                    && player.getGameMode() != GameMode.SPECTATOR)
+                            .filter(player -> player.getLocation().distanceSquared(bot.getLocation()) <= range * range)
+                            .min(Comparator.comparingDouble(player -> player.getLocation().distanceSquared(bot.getLocation())))
+                            .orElse(null);
                 }
+
+                if (target != null) {
+                    roamTargets.remove(name);
+                    double distanceSquared = bot.getLocation().distanceSquared(target.getLocation());
+                    if (distanceSquared > 3.2 * 3.2) {
+                        moveToward(bot, target.getLocation(), distanceSquared > 7.0 * 7.0 ? 0.29 : 0.23);
+                    } else {
+                        bot.setSprinting(false);
+                        if (tick % 20 == 0) {
+                            bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
+                            bot.swingMainHand();
+                            bot.attack(target);
+                        }
+                    }
+                    continue;
+                }
+
+                if (!plugin.getConfig().getBoolean("behavior.roam", true)) {
+                    bot.setSprinting(false);
+                    continue;
+                }
+
+                Location destination = roamTargets.get(name);
+                if (destination == null || destination.getWorld() != bot.getWorld()
+                        || destination.distanceSquared(bot.getLocation()) < 2.25 || tick % 240 == 0) {
+                    destination = chooseRoamDestination(bot.getLocation());
+                    if (destination == null) {
+                        roamTargets.remove(name);
+                        continue;
+                    }
+                    roamTargets.put(name, destination);
+                }
+                moveToward(bot, destination, 0.19);
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING,
                         "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
@@ -311,22 +344,42 @@ public final class BotManager implements Listener {
         }
     }
 
-    private void roam(Player bot) {
-        Location current = bot.getLocation();
+    private Location chooseRoamDestination(Location current) {
         World world = current.getWorld();
-        if (world == null) return;
-        int dx = ThreadLocalRandom.current().nextInt(-3, 4);
-        int dz = ThreadLocalRandom.current().nextInt(-3, 4);
-        if (dx == 0 && dz == 0) return;
-        Location destination = current.clone().add(dx, 0, dz);
-        destination.setY(world.getHighestBlockYAt(destination) + 1);
-        if (!destination.getBlock().isPassable() || !destination.clone().add(0, 1, 0).getBlock().isPassable()) return;
-        destination.setYaw(current.getYaw());
-        destination.setPitch(current.getPitch());
-        bot.teleportAsync(destination).exceptionally(failure -> {
-            plugin.getLogger().fine("Roaming teleport failed for " + bot.getName() + ": " + failure.getMessage());
-            return false;
-        });
+        if (world == null) return null;
+        for (int attempt = 0; attempt < 12; attempt++) {
+            int dx = ThreadLocalRandom.current().nextInt(-12, 13);
+            int dz = ThreadLocalRandom.current().nextInt(-12, 13);
+            if (dx == 0 && dz == 0) continue;
+            Location destination = current.clone().add(dx, 0, dz);
+            destination.setY(world.getHighestBlockYAt(destination) + 1);
+            if (destination.getBlock().isPassable()
+                    && destination.clone().add(0, 1, 0).getBlock().isPassable()
+                    && destination.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
+                return destination;
+            }
+        }
+        return null;
+    }
+
+    private void moveToward(Player bot, Location destination, double speed) {
+        if (destination.getWorld() != bot.getWorld()) return;
+        Location current = bot.getLocation();
+        Vector direction = destination.toVector().subtract(current.toVector());
+        direction.setY(0);
+        if (direction.lengthSquared() < 0.04) {
+            bot.setSprinting(false);
+            return;
+        }
+        direction.normalize().multiply(speed);
+        Vector velocity = bot.getVelocity();
+        double vertical = velocity.getY();
+        Location front = current.clone().add(direction.getX() * 1.8, 0, direction.getZ() * 1.8);
+        boolean blocked = !front.getBlock().isPassable()
+                || !front.clone().add(0, 1, 0).getBlock().isPassable();
+        if (blocked && bot.isOnGround()) vertical = 0.42;
+        bot.setSprinting(speed >= 0.28);
+        bot.setVelocity(new Vector(direction.getX(), vertical, direction.getZ()));
     }
 
     private Location findSpawn(Location center) {
