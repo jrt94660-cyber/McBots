@@ -1,4 +1,4 @@
-# McBots 2.1.0
+# McBots 2.1.1
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
@@ -18,7 +18,7 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.1.0.jar`.
+Output: `target/McBots-2.1.1.jar`.
 
 ## Commands
 
@@ -51,6 +51,14 @@ Permission: `mcbots.admin` (OP by default).
 - Basic wandering, short-range player targeting, and attributed melee damage.
 - Rule-based casual chat, with a hard limit of two replies per detected player question.
 - Manual bot chat through `/bot say`.
+
+## Plugin isolation and compatibility
+
+- Each bot AI update is isolated so one bot throwing an exception does not stop updates for the other bots.
+- Scheduled AI and ambient-chat tasks catch recoverable exceptions and linkage errors, log the failure, and continue on later runs.
+- Bot disconnect and shutdown cleanup tolerate scheduler shutdown races and continue cleaning up other sessions.
+- LuckPerms is an optional soft dependency; McBots continues to load without it and leaves bots in the default group when it is absent.
+- These safeguards reduce the risk of McBots task failures affecting the server, but cannot guarantee compatibility with every third-party plugin or prevent server-wide failures caused by another plugin.
 
 ## Important limits
 
