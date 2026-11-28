@@ -7,7 +7,9 @@ connection:
   port: 0
 
 bots:
-  max-count: 12
+  max-count: 40
+  # Used by /bot spawn <amount> when no rank is specified.
+  default-rank: default
   equip-default-gear: true
 
 names:
@@ -23,6 +25,53 @@ names:
   - Klyro
   - Vexon
   - Drayx
+  - Zayven
+  - Rhyx
+  - Kaizen
+  - Axero
+  - Vexel
+  - Kairox
+  - Nexar
+  - Renzu
+  - Zyven
+  - Kryzen
+  - Xyro
+  - Jexon
+  - Arvyn
+  - Vynox
+  - Zayro
+  - Kyzen
+  - Draxen
+  - Xevin
+  - Rylox
+  - Nexon
+  - Aven
+  - Zenix
+  - Jirox
+  - Klyx
+  - Raxen
+  - Veyro
+  - Xyven
+
+# Number of bot accounts assigned to each LuckPerms primary group.
+# Edit these values, then run /bot spawnconfigured.
+# All groups must already exist in LuckPerms. Counts are independent quotas.
+rank-bots:
+  founder: 0
+  owner: 0
+  dev: 0
+  manager: 0
+  admin: 0
+  mod: 0
+  helper: 0
+  patron++: 0
+  patron+: 0
+  patron: 0
+  famous: 0
+  media+: 0
+  media: 0
+  booster: 0
+  default: 0
 
 behavior:
   roam: true
