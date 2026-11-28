@@ -114,6 +114,11 @@ public final class BotManager implements Listener {
         return total;
     }
 
+    public List<String> configuredRanks() {
+        var section = plugin.getConfig().getConfigurationSection("rank-bots");
+        return section == null ? List.of() : new ArrayList<>(section.getKeys(false));
+    }
+
     public String rankSummary() {
         Map<String, Integer> configured = configuredRankCounts();
         if (configured.isEmpty()) return "No positive rank-bots quotas configured.";
