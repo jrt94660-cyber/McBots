@@ -1,14 +1,16 @@
-# McBots 2.1.1
+# McBots 2.2.0
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
 ## Requirements
 
-- Paper or Purpur 26.3 (compiled against Paper API `26.3.build.258-stable`)
-- Java 25
+- Paper or Purpur **1.21.0 through 1.21.x, and 26.1 through 26.3** (compiled against the 1.21.0 Paper API)
+- Java 21 or newer for 1.21 servers; Minecraft 26.3 itself requires Java 25
+- For server versions earlier than 26.3, install **ViaVersion** with a release compatible with that server. McBots' bundled client protocol is 26.3, and ViaVersion translates it to older server protocols.
+- For 26.3 servers, ViaVersion is not required.
 - `online-mode=false`
 - The server must accept loopback connections on its configured listening port.
-- The plugin uses MCProtocolLib 26.3-3, bundled into the plugin JAR.
+- The plugin uses MCProtocolLib 26.3-3, bundled into the plugin JAR. The plugin classes target Java 21 bytecode and the minimum Paper API; newer servers use their own newer runtime.
 
 Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic. Set `connection.port: 0` to use the server's configured port. Some managed hosts isolate local connections; in that case set the host to the server's internal address supplied by the host.
 
@@ -18,7 +20,7 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.1.1.jar`.
+Output: `target/McBots-2.2.0.jar`.
 
 ## Commands
 
@@ -51,6 +53,10 @@ Permission: `mcbots.admin` (OP by default).
 - Basic wandering, short-range player targeting, and attributed melee damage.
 - Rule-based casual chat, with a hard limit of two replies per detected player question.
 - Manual bot chat through `/bot say`.
+
+## Minecraft version compatibility
+
+The plugin is compiled against Paper API 1.21.0 and declares `api-version: '1.21'`, avoiding direct compile-time calls to newer Paper APIs. This is the Bukkit/Paper API compatibility floor. Bot network sessions use the 26.3 protocol; on 1.21.x, 26.1, and 26.2 servers, ViaVersion must be installed and must itself support that server version. The plugin checks for ViaVersion and refuses to start bot tasks when it is missing on a non-26.3 server. This is one universal JAR, not separate per-version builds.
 
 ## Plugin isolation and compatibility
 
