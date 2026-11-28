@@ -31,15 +31,41 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             getLogger().severe("McBots requires online-mode=false for offline bot profiles. Bot connections are disabled.");
         } else {
             String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
-            if (!serverVersion.startsWith("26.3")
-                    && getServer().getPluginManager().getPlugin("ViaVersion") == null) {
-                getLogger().severe("This McBots build uses the 26.3 client protocol. Install ViaVersion (with a build compatible with this server) to translate bot connections on " + serverVersion + ".");
+            String bridge = requiredProtocolBridge();
+            if (bridge != null && getServer().getPluginManager().getPlugin(bridge) == null) {
+                getLogger().severe("McBots uses the 1.21.11 client protocol. Install " + bridge
+                        + " (with a build compatible with Minecraft " + serverVersion + ") to translate bot connections.");
             } else {
                 botManager.start();
                 chatManager.start();
                 getLogger().info("McBots 2.2.0 enabled for Minecraft " + serverVersion + ".");
             }
         }
+    }
+
+    public String requiredProtocolBridge() {
+        String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+        int comparison = compareVersions(serverVersion, "1.21.11");
+        if (comparison < 0) return "ViaVersion";
+        if (comparison > 0) return "ViaBackwards";
+        return null;
+    }
+
+    private int compareVersions(String left, String right) {
+        String[] a = left.split("\\.");
+        String[] b = right.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int av = i < a.length ? parseVersionPart(a[i]) : 0;
+            int bv = i < b.length ? parseVersionPart(b[i]) : 0;
+            if (av != bv) return Integer.compare(av, bv);
+        }
+        return 0;
+    }
+
+    private int parseVersionPart(String value) {
+        String digits = value.replaceAll("[^0-9].*$", "");
+        try { return Integer.parseInt(digits); }
+        catch (NumberFormatException ignored) { return 0; }
     }
 
     @Override
