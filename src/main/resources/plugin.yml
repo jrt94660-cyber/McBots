@@ -3,7 +3,7 @@ version: 2.2.0
 main: dev.flovex.mcbots.RealPlayersAI
 api-version: '1.21'
 authors: [Flovex]
-softdepend: [LuckPerms, ViaVersion]
+softdepend: [LuckPerms, ViaVersion, ViaBackwards]
 description: Network-connected offline-mode Java player bots for Paper and Purpur.
 commands:
   bot:
