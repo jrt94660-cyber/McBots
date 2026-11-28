@@ -69,7 +69,7 @@ public final class BotManager implements Listener {
 
     public void start() {
         if (brainTask != null) brainTask.cancel();
-        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBotsSafely, 40L, 10L);
+        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBotsSafely, 40L, 2L);
     }
 
     public int spawn(Player owner, int requested) {
@@ -95,7 +95,7 @@ public final class BotManager implements Listener {
         for (int i = 0; i < amount; i++) {
             String name = nextName();
             if (name == null) break;
-            Location spawn = findSpawn(owner.getLocation());
+            Location spawn = findSpawn(owner.getWorld());
             if (spawn == null) break;
             connect(name, spawn, rank);
             started++;
@@ -286,7 +286,7 @@ public final class BotManager implements Listener {
     }
 
     private void tickBots() {
-        tick += 10;
+        tick += 2;
         double range = Math.max(4.0, plugin.getConfig().getDouble("combat.target-range", 20.0));
         for (String name : new ArrayList<>(connections.keySet())) {
             try {
@@ -309,7 +309,7 @@ public final class BotManager implements Listener {
                     roamTargets.remove(name);
                     double distanceSquared = bot.getLocation().distanceSquared(target.getLocation());
                     if (distanceSquared > 3.2 * 3.2) {
-                        moveToward(bot, target.getLocation(), distanceSquared > 7.0 * 7.0 ? 0.29 : 0.23);
+                        moveToward(bot, target.getLocation(), distanceSquared > 7.0 * 7.0 ? 0.20 : 0.14);
                     } else {
                         bot.setSprinting(false);
                         if (tick % 20 == 0) {
@@ -336,7 +336,7 @@ public final class BotManager implements Listener {
                     }
                     roamTargets.put(name, destination);
                 }
-                moveToward(bot, destination, 0.19);
+                moveToward(bot, destination, 0.12);
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING,
                         "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
@@ -365,33 +365,56 @@ public final class BotManager implements Listener {
     private void moveToward(Player bot, Location destination, double speed) {
         if (destination.getWorld() != bot.getWorld()) return;
         Location current = bot.getLocation();
-        Vector direction = destination.toVector().subtract(current.toVector());
-        direction.setY(0);
-        if (direction.lengthSquared() < 0.04) {
-            bot.setSprinting(false);
+        double dx = destination.getX() - current.getX();
+        double dz = destination.getZ() - current.getZ();
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance < 0.35) return;
+
+        double step = Math.min(speed, distance);
+        double nextX = current.getX() + (dx / distance) * step;
+        double nextZ = current.getZ() + (dz / distance) * step;
+        World world = bot.getWorld();
+        int groundY = world.getHighestBlockYAt((int) Math.floor(nextX), (int) Math.floor(nextZ));
+        double nextY = groundY + 1.0;
+        if (Math.abs(nextY - current.getY()) > 1.25) {
+            roamTargets.remove(key(bot.getName()));
             return;
         }
-        direction.normalize().multiply(speed);
-        Vector velocity = bot.getVelocity();
-        double vertical = velocity.getY();
-        Location front = current.clone().add(direction.getX() * 1.8, 0, direction.getZ() * 1.8);
-        boolean blocked = !front.getBlock().isPassable()
-                || !front.clone().add(0, 1, 0).getBlock().isPassable();
-        if (blocked && bot.isOnGround()) vertical = 0.42;
-        bot.setSprinting(speed >= 0.28);
-        bot.setVelocity(new Vector(direction.getX(), vertical, direction.getZ()));
+
+        Location next = new Location(world, nextX, nextY, nextZ);
+        if (!next.getBlock().isPassable() || !next.clone().add(0, 1, 0).getBlock().isPassable()
+                || !next.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
+            roamTargets.remove(key(bot.getName()));
+            return;
+        }
+
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        next.setYaw(yaw);
+        next.setPitch(0.0F);
+        bot.setSprinting(speed >= 0.18);
+        // These clients do not send movement-input packets. Server-side velocity is
+        // therefore overwritten by client position updates; teleport small steps instead.
+        bot.teleport(next);
     }
 
-    private Location findSpawn(Location center) {
-        World world = center.getWorld();
+    private Location findSpawn(World world) {
         if (world == null) return null;
-        for (int attempt = 0; attempt < 24; attempt++) {
-            Location candidate = center.clone().add(ThreadLocalRandom.current().nextInt(-5, 6), 0,
-                    ThreadLocalRandom.current().nextInt(-5, 6));
-            candidate.setY(world.getHighestBlockYAt(candidate) + 1);
-            if (candidate.getBlock().isPassable() && candidate.clone().add(0, 1, 0).getBlock().isPassable()) return candidate;
+        Location center = world.getSpawnLocation();
+        int radius = Math.max(64, plugin.getConfig().getInt("spawn.random-radius", 1500));
+        for (int attempt = 0; attempt < 48; attempt++) {
+            int x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
+            int z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
+            int y = world.getHighestBlockYAt(x, z);
+            Location candidate = new Location(world, x + 0.5, y + 1.0, z + 0.5);
+            if (candidate.getBlock().isPassable()
+                    && candidate.clone().add(0, 1, 0).getBlock().isPassable()
+                    && candidate.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
+                return candidate;
+            }
         }
-        return center.clone().add(2, 0, 2);
+        plugin.getLogger().warning("Could not find a safe random spawn location in world " + world.getName()
+                + "; using the world's spawn point.");
+        return center.add(0.5, 1.0, 0.5);
     }
 
     private String nextName() {
