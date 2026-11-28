@@ -9,7 +9,10 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import com.destroystokyo.paper.profile.PlayerProfile;
+import com.destroystokyo.paper.profile.ProfileProperty;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
@@ -125,6 +128,22 @@ public final class BotManager implements Listener {
             usedNames.remove(key(name));
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not connect bot " + name, exception);
         }
+    }
+
+    @EventHandler
+    public void onBotPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (!configuredNames.stream().anyMatch(name -> name.equalsIgnoreCase(event.getName()))) return;
+        String path = "skins." + event.getName();
+        String texture = plugin.getConfig().getString(path + ".texture", "");
+        if (texture == null || texture.isBlank()) return;
+        String signature = plugin.getConfig().getString(path + ".signature", "");
+        PlayerProfile profile = event.getPlayerProfile();
+        if (signature == null || signature.isBlank()) {
+            profile.setProperty(new ProfileProperty("textures", texture));
+        } else {
+            profile.setProperty(new ProfileProperty("textures", texture, signature));
+        }
+        event.setPlayerProfile(profile);
     }
 
     @EventHandler
