@@ -1,4 +1,4 @@
-# McBots 2.2.0
+# McBots 2.2.1
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
@@ -23,7 +23,7 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.2.0.jar`.
+Output: `target/McBots-2.2.1.jar`.
 
 ## Commands
 
