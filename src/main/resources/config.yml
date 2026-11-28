@@ -30,7 +30,13 @@ behavior:
 combat:
   enabled: true
   target-range: 20.0
-  base-damage: 4.0
+
+# Optional offline-profile skins. Paste the Base64 textures property value,
+# and its Mojang signature when available. The key must match a bot username.
+# skins:
+#   Kairoz:
+#     texture: "BASE64_TEXTURE_VALUE"
+#     signature: "MOJANG_TEXTURE_SIGNATURE"
 
 chat:
   enabled: true
