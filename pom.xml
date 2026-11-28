@@ -31,7 +31,7 @@
         <dependency>
             <groupId>org.geysermc.mcprotocollib</groupId>
             <artifactId>protocol</artifactId>
-            <version>26.3-3</version>
+            <version>1.21.11-1</version>
         </dependency>
     </dependencies>
     <build>
