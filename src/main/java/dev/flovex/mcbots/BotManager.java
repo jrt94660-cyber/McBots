@@ -403,12 +403,27 @@ public final class BotManager implements Listener {
                 }).orElse(null);
     }
 
-    public boolean sendChat(String name, String message) {
+    public boolean isConnected(String name) {
         BotConnection connection = connections.get(key(name));
-        if (connection == null || !connection.session().isConnected()) return false;
+        Player player = Bukkit.getPlayerExact(name);
+        return connection != null && connection.session().isConnected() && player != null && player.isOnline();
+    }
+
+    public boolean sendChat(String name, String message) {
+        if (message == null || message.isBlank() || !isConnected(name)) return false;
+        Player player = Bukkit.getPlayerExact(name);
+        if (player == null) return false;
         String safe = message.length() > 256 ? message.substring(0, 256) : message;
-        connection.session().send(new ServerboundChatPacket(safe, Instant.now().toEpochMilli(), 0L, null, 0, new BitSet(), 0));
-        return true;
+        try {
+            // Use Bukkit's player chat pipeline so Paper dispatches the message as this
+            // logged-in player, rather than relying on an unsigned protocol chat packet.
+            player.chat(safe);
+            return true;
+        } catch (Exception | LinkageError failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "Could not send chat as bot " + name, failure);
+            return false;
+        }
     }
 
 
