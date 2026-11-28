@@ -1,6 +1,8 @@
 package dev.flovex.mcbots;
 
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -102,13 +104,21 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "spawn" -> {
-                if (!(sender instanceof org.bukkit.entity.Player player)) {
-                    sender.sendMessage(ChatColor.RED + "Run this command in-game so the bots have a spawn location.");
+                int amount = parseAmount(args, 1, 1);
+                World world;
+                if (sender instanceof org.bukkit.entity.Player player) {
+                    world = player.getWorld();
+                } else {
+                    String configuredWorld = getConfig().getString("spawn.default-world", "world");
+                    world = Bukkit.getWorld(configuredWorld);
+                    if (world == null && !Bukkit.getWorlds().isEmpty()) world = Bukkit.getWorlds().get(0);
+                }
+                if (world == null) {
+                    sender.sendMessage(ChatColor.RED + "No loaded world is available for bot spawning.");
                     return true;
                 }
-                int amount = parseAmount(args, 1, 1);
-                int started = botManager.spawn(player, amount);
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s). They will appear after login.");
+                int started = botManager.spawn(world, amount);
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s) in world " + world.getName() + ". They will appear after login.");
             }
             case "spawnrank" -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) {
