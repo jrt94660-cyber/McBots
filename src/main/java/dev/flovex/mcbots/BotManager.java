@@ -20,7 +20,7 @@ import org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent;
 import org.geysermc.mcprotocollib.network.factory.ClientNetworkSessionFactory;
 import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
-import org.geysermc.mcprotocollib.protocol.SessionService;
+import org.geysermc.mcprotocollib.auth.SessionService;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
 
@@ -178,7 +178,7 @@ public final class BotManager implements Listener {
             if (target != null && bot.getLocation().distanceSquared(target.getLocation()) <= 10.24 && tick % 20 == 0) {
                 bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
                 bot.swingMainHand();
-                target.damage(plugin.getConfig().getDouble("combat.base-damage", 4.0), bot);
+                bot.attack(target);
             }
         }
     }
