@@ -1,4 +1,4 @@
-# McBots 2.0.0
+# McBots 2.1.0
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
@@ -18,13 +18,16 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.0.0.jar`.
+Output: `target/McBots-2.1.0.jar`.
 
 ## Commands
 
 | Command | Description |
 |---|---|
 | `/bot spawn <amount>` | Connect bot clients near your location |
+| `/bot spawnrank <rank> <amount>` | Spawn bots assigned to one LuckPerms group |
+| `/bot spawnconfigured` | Spawn the configured number of bots for every rank in `rank-bots` |
+| `/bot ranks` | Show configured rank quotas |
 | `/bot remove <amount>` | Disconnect bots |
 | `/bot removeall` | Disconnect every managed bot |
 | `/bot count` | Show connected bots |
@@ -39,6 +42,10 @@ Permission: `mcbots.admin` (OP by default).
 
 - Actual protocol-level offline client sessions; bots appear as player connections rather than Zombies.
 - Unique configurable usernames and connection lifecycle cleanup.
+- Per-rank bot quotas in `rank-bots`, supporting the server's `founder`, `owner`, `dev`, `manager`, `admin`, `mod`, `helper`, `patron++`, `patron+`, `patron`, `famous`, `media+`, `media`, `booster`, and `default` groups.
+- Assigns each bot one LuckPerms primary group using `lp user <name> parent set <group>` after login; the group must already exist in LuckPerms.
+- `/bot spawnconfigured` applies all configured quotas; `/bot spawnrank <rank> <amount>` spawns a chosen rank.
+- `/bot spawn <amount>` uses `bots.default-rank`.
 - Spawn near the administrator who runs the command.
 - Real Bukkit player inventory/equipment and player join/quit/chat events.
 - Basic wandering, short-range player targeting, and attributed melee damage.
