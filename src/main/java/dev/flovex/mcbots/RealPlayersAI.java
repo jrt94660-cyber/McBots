@@ -131,7 +131,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "ranks", "remove", "removeall", "count", "list", "info", "say", "reload");
         if (args.length == 2 && List.of("spawn", "remove").contains(args[0].toLowerCase(Locale.ROOT))) return List.of("1", "3", "5", "10");
-        if (args.length == 2 && args[0].equalsIgnoreCase("spawnrank")) return new java.util.ArrayList<>(botManager.configuredRankCounts().keySet());
+        if (args.length == 2 && args[0].equalsIgnoreCase("spawnrank")) return botManager.configuredRanks();
         if (args.length == 2 && List.of("info", "say").contains(args[0].toLowerCase(Locale.ROOT))) return botManager.names();
         if (args.length == 3 && args[0].equalsIgnoreCase("spawnrank")) return List.of("1", "2", "5", "10");
         return List.of();
