@@ -358,6 +358,24 @@ public final class BotManager implements Listener {
         return true;
     }
 
+
+    public int moveHere(Player owner) {
+        if (owner == null || !owner.isOnline()) return 0;
+        Location destination = owner.getLocation().clone();
+        int moved = 0;
+        for (BotConnection connection : new ArrayList<>(connections.values())) {
+            Player bot = Bukkit.getPlayerExact(connection.name());
+            if (bot == null || !bot.isOnline()) continue;
+            try {
+                if (bot.teleport(destination.clone())) moved++;
+            } catch (Exception | LinkageError failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING,
+                        "Could not teleport bot " + bot.getName() + " to the administrator.", failure);
+            }
+        }
+        return moved;
+    }
+
     public int remove(int amount) {
         int removed = 0;
         for (String name : new ArrayList<>(connections.keySet())) {
