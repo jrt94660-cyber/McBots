@@ -73,7 +73,7 @@ public final class BotManager implements Listener {
     }
 
     public int spawnRank(Player owner, String rank, int requested) {
-        if (rank == null || !rank.matches("[A-Za-z0-9_-]{1,32}")) return 0;
+        if (rank == null || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
         return spawnWithRank(owner, requested, rank);
     }
 
@@ -99,7 +99,7 @@ public final class BotManager implements Listener {
         if (section == null) return counts;
         for (String rank : section.getKeys(false)) {
             int count = Math.max(0, section.getInt(rank, 0));
-            if (rank.matches("[A-Za-z0-9_-]{1,32}") && count > 0) counts.put(rank, count);
+            if (rank.matches("[A-Za-z0-9_+-]{1,32}") && count > 0) counts.put(rank, count);
         }
         return counts;
     }
@@ -220,7 +220,7 @@ public final class BotManager implements Listener {
 
     private void assignLuckPermsGroup(Player player, String rank) {
         if (!player.isOnline()) return;
-        if (!rank.matches("[A-Za-z0-9_-]{1,32}")) return;
+        if (!rank.matches("[A-Za-z0-9_+-]{1,32}")) return;
         if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
             plugin.getLogger().warning("LuckPerms is not installed; bot " + player.getName() + " will remain in the default group.");
             return;
