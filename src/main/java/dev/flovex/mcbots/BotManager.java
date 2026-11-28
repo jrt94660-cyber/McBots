@@ -73,16 +73,20 @@ public final class BotManager implements Listener {
     }
 
     public int spawn(Player owner, int requested) {
-        return spawnWithRank(owner, requested, plugin.getConfig().getString("bots.default-rank", "default"));
+        return owner == null ? 0 : spawn(owner.getWorld(), requested);
+    }
+
+    public int spawn(World world, int requested) {
+        return spawnWithRank(world, requested, plugin.getConfig().getString("bots.default-rank", "default"));
     }
 
     public int spawnRank(Player owner, String rank, int requested) {
-        if (rank == null || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
-        return spawnWithRank(owner, requested, rank);
+        if (owner == null || rank == null || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
+        return spawnWithRank(owner.getWorld(), requested, rank);
     }
 
-    private int spawnWithRank(Player owner, int requested, String rank) {
-        if (Bukkit.getOnlineMode() || owner == null) return 0;
+    private int spawnWithRank(World world, int requested, String rank) {
+        if (Bukkit.getOnlineMode() || world == null) return 0;
         String bridge = plugin.requiredProtocolBridge();
         if (bridge != null && Bukkit.getPluginManager().getPlugin(bridge) == null) {
             plugin.getLogger().severe("Bot connections require " + bridge + " for server version "
@@ -95,7 +99,7 @@ public final class BotManager implements Listener {
         for (int i = 0; i < amount; i++) {
             String name = nextName();
             if (name == null) break;
-            Location spawn = findSpawn(owner.getWorld());
+            Location spawn = findSpawn(world);
             if (spawn == null) break;
             connect(name, spawn, rank);
             started++;
