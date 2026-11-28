@@ -1,0 +1,7 @@
+# Bot identity and behavior defaults
+default:
+  personality: casual
+  skill: casual
+  language: en
+  gender-presentation: male
+# Add custom names to config.yml under names.
