@@ -1,4 +1,4 @@
-# McBots 2.2.0
+# McBots 2.2.4
 # Supports Paper/Purpur API 1.21+ through 26.3.
 # For 1.21.0-1.21.10, install ViaVersion. For 1.21.12+ and 26.x, install ViaBackwards.
 # 1.21.11 can connect directly.
@@ -8,6 +8,10 @@ connection:
   host: "127.0.0.1"
   # 0 uses the server's configured listening port.
   port: 0
+
+spawn:
+  # Random spawn radius in blocks from this world's spawn point.
+  random-radius: 1500
 
 bots:
   max-count: 500
