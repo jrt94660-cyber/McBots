@@ -28,7 +28,7 @@ public final class ChatManager implements Listener {
     public void start() {
         if (ambientTask != null) ambientTask.cancel();
         long interval = Math.max(30, plugin.getConfig().getLong("chat.ambient-interval-seconds", 180)) * 20L;
-        ambientTask = Bukkit.getScheduler().runTaskTimer(plugin, this::ambientChat, interval, interval);
+        ambientTask = Bukkit.getScheduler().runTaskTimer(plugin, this::ambientChatSafely, interval, interval);
     }
 
     public void stop() { if (ambientTask != null) ambientTask.cancel(); }
@@ -39,8 +39,11 @@ public final class ChatManager implements Listener {
         if (bots.isBot(event.getPlayer())) return;
         String message = PlainTextComponentSerializer.plainText().serialize(event.message()).toLowerCase(Locale.ROOT);
         if (!(message.contains("?") || message.contains("anyone") || message.contains("who ") || message.contains("how ") || message.contains("what "))) return;
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (!plugin.getConfig().getBoolean("chat.enabled", true) || bots.count() == 0) return;
+        if (!plugin.isEnabled()) return;
+        try {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+            try {
+            if (!plugin.isEnabled() || !plugin.getConfig().getBoolean("chat.enabled", true) || bots.count() == 0) return;
             if (ThreadLocalRandom.current().nextDouble() > plugin.getConfig().getDouble("chat.question-response-chance", 0.65)) return;
             int maxReplies = Math.max(1, Math.min(2, plugin.getConfig().getInt("chat.max-bot-replies-per-question", 2)));
             int replies = ThreadLocalRandom.current().nextInt(1, maxReplies + 1);
@@ -49,9 +52,20 @@ public final class ChatManager implements Listener {
                 if (name == null) break;
                 String answer = answerFor(message);
                 long delay = 30L + i * ThreadLocalRandom.current().nextInt(35, 70);
-                Bukkit.getScheduler().runTaskLater(plugin, () -> bots.sendChat(name, answer), delay);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    try { if (plugin.isEnabled()) bots.sendChat(name, answer); }
+                    catch (Exception | LinkageError failure) {
+                        plugin.getLogger().log(java.util.logging.Level.WARNING, "Scheduled reply failed for bot " + name, failure);
+                    }
+                }, delay);
             }
-        });
+            } catch (Exception | LinkageError failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Chat response handling failed; chat listener remains active.", failure);
+            }
+            });
+        } catch (IllegalPluginAccessException ignored) {
+            // Plugin shutdown raced an asynchronous chat event.
+        }
     }
 
     private String answerFor(String message) {
@@ -67,6 +81,13 @@ public final class ChatManager implements Listener {
     }
 
     private String pick(String... options) { return options[ThreadLocalRandom.current().nextInt(options.length)]; }
+
+    private void ambientChatSafely() {
+        try { ambientChat(); }
+        catch (Exception | LinkageError failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Ambient bot chat failed; chat task will continue.", failure);
+        }
+    }
 
     private void ambientChat() {
         if (!plugin.getConfig().getBoolean("chat.enabled", true) || bots.count() == 0 || Bukkit.getOnlinePlayers().isEmpty()) return;
