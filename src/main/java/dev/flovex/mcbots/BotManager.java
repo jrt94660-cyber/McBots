@@ -65,7 +65,7 @@ public final class BotManager implements Listener {
 
     public void start() {
         if (brainTask != null) brainTask.cancel();
-        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBots, 40L, 10L);
+        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBotsSafely, 40L, 10L);
     }
 
     public int spawn(Player owner, int requested) {
@@ -158,13 +158,19 @@ public final class BotManager implements Listener {
 
                 @Override
                 public void disconnected(DisconnectedEvent event) {
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        connections.remove(key(name));
-                        pendingSpawns.remove(key(name));
-                        pendingRanks.remove(key(name));
-                        usedNames.remove(key(name));
-                        plugin.getLogger().info("Bot client disconnected: " + name);
-                    });
+                    if (!plugin.isEnabled()) return;
+                    try {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!plugin.isEnabled()) return;
+                            connections.remove(key(name));
+                            pendingSpawns.remove(key(name));
+                            pendingRanks.remove(key(name));
+                            usedNames.remove(key(name));
+                            plugin.getLogger().info("Bot client disconnected: " + name);
+                        });
+                    } catch (IllegalPluginAccessException ignored) {
+                        // Server shutdown raced the network disconnect; shutdown cleanup owns the state.
+                    }
                 }
             });
             session.connect();
@@ -244,23 +250,39 @@ public final class BotManager implements Listener {
         player.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
     }
 
+    private void tickBotsSafely() {
+        try {
+            tickBots();
+        } catch (Exception | LinkageError failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "McBots brain tick failed; the next tick will retry.", failure);
+        }
+    }
+
     private void tickBots() {
         tick += 10;
         double range = plugin.getConfig().getDouble("combat.target-range", 20.0);
         for (String name : new ArrayList<>(connections.keySet())) {
-            Player bot = Bukkit.getPlayerExact(connections.get(name).name());
-            if (bot == null || !bot.isOnline() || bot.isDead()) continue;
-            if (tick % 40 == 0 && plugin.getConfig().getBoolean("behavior.roam", true)) roam(bot);
-            if (!plugin.getConfig().getBoolean("combat.enabled", true)) continue;
-            Player target = bot.getWorld().getPlayers().stream()
-                    .filter(p -> !isBot(p) && p.isOnline() && !p.isDead() && p.getGameMode() != GameMode.SPECTATOR)
-                    .filter(p -> p.getLocation().distanceSquared(bot.getLocation()) <= range * range)
-                    .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(bot.getLocation())))
-                    .orElse(null);
-            if (target != null && bot.getLocation().distanceSquared(target.getLocation()) <= 10.24 && tick % 20 == 0) {
-                bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
-                bot.swingMainHand();
-                bot.attack(target);
+            try {
+                BotConnection connection = connections.get(name);
+                if (connection == null) continue;
+                Player bot = Bukkit.getPlayerExact(connection.name());
+                if (bot == null || !bot.isOnline() || bot.isDead()) continue;
+                if (tick % 40 == 0 && plugin.getConfig().getBoolean("behavior.roam", true)) roam(bot);
+                if (!plugin.getConfig().getBoolean("combat.enabled", true)) continue;
+                Player target = bot.getWorld().getPlayers().stream()
+                        .filter(p -> !isBot(p) && p.isOnline() && !p.isDead() && p.getGameMode() != GameMode.SPECTATOR)
+                        .filter(p -> p.getLocation().distanceSquared(bot.getLocation()) <= range * range)
+                        .min(Comparator.comparingDouble(p -> p.getLocation().distanceSquared(bot.getLocation())))
+                        .orElse(null);
+                if (target != null && bot.getLocation().distanceSquared(target.getLocation()) <= 10.24 && tick % 20 == 0) {
+                    bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
+                    bot.swingMainHand();
+                    bot.attack(target);
+                }
+            } catch (Exception | LinkageError failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING,
+                        "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
             }
         }
     }
@@ -277,7 +299,10 @@ public final class BotManager implements Listener {
         if (!destination.getBlock().isPassable() || !destination.clone().add(0, 1, 0).getBlock().isPassable()) return;
         destination.setYaw(current.getYaw());
         destination.setPitch(current.getPitch());
-        bot.teleportAsync(destination);
+        bot.teleportAsync(destination).exceptionally(failure -> {
+            plugin.getLogger().fine("Roaming teleport failed for " + bot.getName() + ": " + failure.getMessage());
+            return false;
+        });
     }
 
     private Location findSpawn(Location center) {
@@ -325,15 +350,28 @@ public final class BotManager implements Listener {
         pendingRanks.remove(key);
         if (connection != null) {
             Player player = Bukkit.getPlayerExact(connection.name());
-            if (player != null) player.kick(Component.text("Bot removed by server administrator."));
-            connection.session().disconnect(Component.text("Bot removed by server administrator."));
+            try {
+                if (player != null && player.isOnline()) player.kick(Component.text("Bot removed by server administrator."));
+            } catch (Exception | LinkageError failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove Bukkit player for bot " + connection.name(), failure);
+            }
+            try {
+                connection.session().disconnect(Component.text("Bot removed by server administrator."));
+            } catch (Exception | LinkageError failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not close protocol session for bot " + connection.name(), failure);
+            }
         }
         usedNames.remove(key);
     }
 
     public int removeAll() {
         int count = connections.size();
-        for (String key : new ArrayList<>(connections.keySet())) disconnect(key);
+        for (String key : new ArrayList<>(connections.keySet())) {
+            try { disconnect(key); }
+            catch (Exception | LinkageError failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Failed to clean up bot " + key, failure);
+            }
+        }
         return count;
     }
 
