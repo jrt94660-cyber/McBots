@@ -48,7 +48,7 @@ Permission: `mcbots.admin` (OP by default).
 ## Important limits
 
 - Offline-mode usernames are not authenticated. Anyone who can connect may claim an unused username; protect the server with a whitelist, firewall, and strict access controls. Do not expose an offline-mode server publicly without appropriate protection.
-- Offline-mode profiles do not automatically receive the owner's Mojang skin. This build currently uses the server's default offline profile appearance; custom signed texture-property injection is a separate feature and is not claimed as implemented.
+- Per-bot skin injection is supported through `skins.<BotName>.texture` and optional `skins.<BotName>.signature` in `config.yml`. Paste the Base64 `textures` property value and signature from a trusted skin profile source. The bot keeps its offline UUID/name; only its displayed skin texture is replaced. Without a configured texture property, the client uses the default offline profile appearance.
 - Basic movement and damage are functional foundations, not advanced human-level pathfinding or competitive PvP. Crystal PvP, respawn-anchor PvP, mace smash/wind-charge combos, spear combos, shield tactics, W-tapping, looting, economy/shop/auction workflows, team/claim decisions, and crate interaction are not implemented yet.
 - Plugins that listen to normal Bukkit player events can see these clients as players. That does not guarantee every plugin feature works: some plugins explicitly reject offline profiles, bot-like connection patterns, or untrusted UUIDs.
 - This build must be tested on the exact host/server build. A local CI compile cannot prove that a managed host permits loopback bot connections.
