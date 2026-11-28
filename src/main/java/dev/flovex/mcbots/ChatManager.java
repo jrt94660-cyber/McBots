@@ -39,14 +39,14 @@ public final class ChatManager implements Listener {
 
     @EventHandler
     public void onChat(AsyncPlayerChatEvent event) {
-        if (!plugin.getConfig().getBoolean("chat.enabled", true)) return;
         String message = event.getMessage().toLowerCase(Locale.ROOT);
         if (!(message.contains("?") || message.contains("anyone") || message.contains("who ") || message.contains("how ") || message.contains("what "))) return;
-        if (bots.count() == 0 || ThreadLocalRandom.current().nextDouble() > plugin.getConfig().getDouble("chat.question-response-chance", 0.65)) return;
-
-        int maxReplies = Math.max(1, Math.min(2, plugin.getConfig().getInt("chat.max-bot-replies-per-question", 2)));
-        int replies = ThreadLocalRandom.current().nextInt(1, maxReplies + 1);
+        // Bukkit entity state and the bot registry are accessed only on the server thread.
         Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!plugin.getConfig().getBoolean("chat.enabled", true) || bots.count() == 0) return;
+            if (ThreadLocalRandom.current().nextDouble() > plugin.getConfig().getDouble("chat.question-response-chance", 0.65)) return;
+            int maxReplies = Math.max(1, Math.min(2, plugin.getConfig().getInt("chat.max-bot-replies-per-question", 2)));
+            int replies = ThreadLocalRandom.current().nextInt(1, maxReplies + 1);
             for (int i = 0; i < replies; i++) {
                 var profile = bots.randomBot();
                 if (profile.isEmpty()) break;
