@@ -1,4 +1,4 @@
-# McBots 2.0.0
+# McBots 2.1.0
 # This plugin opens real offline-mode Java client connections to this Paper server.
 connection:
   # 127.0.0.1 is correct when the plugin and server run in the same JVM/host.
@@ -52,6 +52,8 @@ names:
   - Raxen
   - Veyro
   - Xyven
+  - Zorix
+  - Kyrova
 
 # Number of bot accounts assigned to each LuckPerms primary group.
 # Edit these values, then run /bot spawnconfigured.
