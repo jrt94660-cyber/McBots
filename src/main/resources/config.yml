@@ -7,7 +7,7 @@ connection:
   port: 0
 
 bots:
-  max-count: 40
+  max-count: 500
   # Used by /bot spawn <amount> when no rank is specified.
   default-rank: default
   equip-default-gear: true
