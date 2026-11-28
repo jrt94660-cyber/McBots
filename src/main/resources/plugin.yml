@@ -1,15 +1,15 @@
-name: RealPlayersAI
-version: 1.0.0
+name: McBots
+version: 2.0.0
 main: dev.flovex.mcbots.RealPlayersAI
 api-version: '1.21'
 authors: [Flovex]
-description: Player-like social and combat bots for Paper and Purpur.
+description: Network-connected offline-mode Java player bots for Paper and Purpur.
 commands:
   bot:
-    description: Manage RealPlayersAI bots.
-    usage: /bot <spawn|remove|removeall|count|list|reload|info>
-    permission: realplayersai.admin
+    description: Manage McBots player clients.
+    usage: /bot <spawn|remove|removeall|count|list|info|say|reload>
+    permission: mcbots.admin
 permissions:
-  realplayersai.admin:
-    description: Allows full bot administration.
+  mcbots.admin:
+    description: Allows full Mcbot administration.
     default: op
