@@ -1,4 +1,4 @@
-# McBots 2.2.2
+# McBots 2.2.3
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
@@ -23,7 +23,7 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.2.2.jar`.
+Output: `target/McBots-2.2.3.jar`.
 
 ## Commands
 
@@ -54,8 +54,8 @@ Permission: `mcbots.admin` (OP by default).
 - Spawn near the administrator who runs the command.
 - Real Bukkit player inventory/equipment and player join/quit/chat events.
 - Continuous velocity-based walking and sprinting toward roaming destinations instead of random teleport movement.\n- Basic obstacle jumping, pursuit of nearby non-bot players, and attributed melee damage.
-- Rule-based casual chat, with a hard limit of two replies per detected player question.
-- Manual bot chat through `/bot say`.
+- Replies to every non-bot player chat message when bots are online, with exactly two distinct random bots (or fewer if fewer are connected).\n- Replies use randomized delays and varied casual responses; bot messages do not recursively trigger replies.
+- Manual bot chat through `/bot say`, using Bukkit's player chat pipeline.
 
 ## Minecraft version compatibility
 
