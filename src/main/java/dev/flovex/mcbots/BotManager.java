@@ -43,10 +43,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class BotManager implements Listener {
     private final RealPlayersAI plugin;
-    private final Map<String, BotConnection> connections = new LinkedHashMap<>();
+    private final Map<String, BotConnection> connections = new ConcurrentHashMap<>();
     private final Map<String, Location> pendingSpawns = new HashMap<>();
     private final Map<String, String> pendingRanks = new HashMap<>();
     private final Set<String> usedNames = new HashSet<>();
@@ -212,12 +213,28 @@ public final class BotManager implements Listener {
         }
         if (spawn != null) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!player.isOnline()) return;
-                player.teleportAsync(spawn).thenRun(() -> Bukkit.getScheduler().runTask(plugin, () -> {
-                    if (!player.isOnline()) return;
-                    player.setGameMode(GameMode.SURVIVAL);
-                    equip(player);
-                }));
+                if (!plugin.isEnabled() || !player.isOnline()) return;
+                player.teleportAsync(spawn).whenComplete((success, failure) -> {
+                    if (failure != null) {
+                        plugin.getLogger().fine("Initial bot teleport failed for " + player.getName() + ": " + failure.getMessage());
+                        return;
+                    }
+                    if (!Boolean.TRUE.equals(success) || !plugin.isEnabled()) return;
+                    try {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (!plugin.isEnabled() || !player.isOnline()) return;
+                            try {
+                                player.setGameMode(GameMode.SURVIVAL);
+                                equip(player);
+                            } catch (Exception | LinkageError taskFailure) {
+                                plugin.getLogger().log(java.util.logging.Level.WARNING,
+                                        "Could not finish bot setup for " + player.getName(), taskFailure);
+                            }
+                        });
+                    } catch (IllegalPluginAccessException ignored) {
+                        // Plugin shutdown raced teleport completion.
+                    }
+                });
             }, 2L);
         }
     }
