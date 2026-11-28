@@ -6,11 +6,14 @@ McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol c
 
 - Paper or Purpur **1.21.0 through 1.21.x, and 26.1 through 26.3** (compiled against the 1.21.0 Paper API)
 - Java 21 or newer for 1.21 servers; Minecraft 26.3 itself requires Java 25
-- For server versions earlier than 26.3, install **ViaVersion** with a release compatible with that server. McBots' bundled client protocol is 26.3, and ViaVersion translates it to older server protocols.
-- For 26.3 servers, ViaVersion is not required.
+- McBots bundles the **1.21.11 client protocol** so the plugin can use Java 21 across the full range. Install the protocol translator that matches the server side:
+  - **1.21.0–1.21.10:** ViaVersion (newer bot client to older server).
+  - **1.21.11:** no translator required.
+  - **1.21.12–26.3:** ViaBackwards (older bot client to newer server).
+  - Use a translator release that explicitly supports the exact Paper/Purpur version and Java runtime.
 - `online-mode=false`
 - The server must accept loopback connections on its configured listening port.
-- The plugin uses MCProtocolLib 26.3-3, bundled into the plugin JAR. The plugin classes target Java 21 bytecode and the minimum Paper API; newer servers use their own newer runtime.
+- The plugin uses MCProtocolLib 1.21.11-1, bundled into the plugin JAR. The plugin classes and protocol library target Java 21, with the minimum Paper API.
 
 Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic. Set `connection.port: 0` to use the server's configured port. Some managed hosts isolate local connections; in that case set the host to the server's internal address supplied by the host.
 
@@ -56,7 +59,7 @@ Permission: `mcbots.admin` (OP by default).
 
 ## Minecraft version compatibility
 
-The plugin is compiled against Paper API 1.21.0 and declares `api-version: '1.21'`, avoiding direct compile-time calls to newer Paper APIs. This is the Bukkit/Paper API compatibility floor. Bot network sessions use the 26.3 protocol; on 1.21.x, 26.1, and 26.2 servers, ViaVersion must be installed and must itself support that server version. The plugin checks for ViaVersion and refuses to start bot tasks when it is missing on a non-26.3 server. This is one universal JAR, not separate per-version builds.
+The plugin is compiled against Paper API 1.21.0 and declares `api-version: '1.21'`, avoiding direct compile-time calls to newer Paper APIs. Bot network sessions use protocol 1.21.11; the plugin checks for the correct translator and refuses to start bot tasks when it is missing. This is one universal JAR, not separate per-version builds.
 
 ## Plugin isolation and compatibility
 
