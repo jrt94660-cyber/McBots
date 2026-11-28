@@ -1,0 +1,28 @@
+# RealPlayersAI main settings
+bots:
+  max-count: 12
+  health: 30.0
+  target-range: 18.0
+  default-skill: casual
+  allow-nether: true
+names:
+  - Kairoz
+  - xNexify
+  - Vyntr
+  - ItsRenz
+  - KyroFN
+  - Jaxen
+  - Noxify
+  - Zyro
+  - Renzqt
+  - Klyro
+  - Vexon
+  - Drayx
+combat:
+  attack-nearby-players: true
+  default-style: sword # sword, axe, mace (equipment selection only in this build)
+chat:
+  enabled: true
+  ambient-interval-seconds: 180
+  question-response-chance: 0.65
+  max-bot-replies-per-question: 2
