@@ -32,7 +32,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         } else {
             botManager.start();
             chatManager.start();
-            getLogger().info("McBots 2.0.0 enabled. Network-connected bot clients are ready.");
+            getLogger().info("McBots 2.1.0 enabled. Network-connected bot clients are ready.");
         }
     }
 
