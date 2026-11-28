@@ -1,43 +1,58 @@
-# RealPlayersAI
+# McBots 2.0.0
 
-A standalone Paper/Purpur plugin prototype that creates configurable, server-side player-like combat entities with casual chat.
+McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
+
+## Requirements
+
+- Paper or Purpur 26.3
+- Java 25
+- `online-mode=false`
+- The server must accept loopback connections on its configured listening port.
+- The plugin uses MCProtocolLib 26.3-3, bundled into the plugin JAR.
+
+Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic. Set `connection.port: 0` to use the server's configured port. Some managed hosts isolate local connections; in that case set the host to the server's internal address supplied by the host.
 
 ## Build
 
-Requires JDK 21 and Maven.
-
 ```bash
-mvn clean package
+mvn --batch-mode clean package
 ```
 
-The JAR is generated at `target/RealPlayersAI-1.0.0.jar`. Install it in the server's `plugins` directory and restart.
+Output: `target/McBots-2.0.0.jar`.
 
 ## Commands
 
 | Command | Description |
 |---|---|
-| `/bot spawn <amount>` | Spawn bots near your current location |
-| `/bot remove <amount>` | Remove bots |
-| `/bot removeall` | Remove every managed bot |
-| `/bot count` | Show active bot count |
-| `/bot list` | List bot names |
-| `/bot info <name>` | Show bot information |
+| `/bot spawn <amount>` | Connect bot clients near your location |
+| `/bot remove <amount>` | Disconnect bots |
+| `/bot removeall` | Disconnect every managed bot |
+| `/bot count` | Show connected bots |
+| `/bot list` | List managed usernames |
+| `/bot info <name>` | Show connection and player state |
+| `/bot say <name> <message>` | Make a connected bot send chat |
 | `/bot reload` | Reload configuration |
 
-Permission: `realplayersai.admin` (OP by default).
+Permission: `mcbots.admin` (OP by default).
 
-## Current implementation boundary
+## Implemented in this stage
 
-This first implementation uses server-side Bukkit Zombie entities with custom names and equipment. They are **not** genuine network-connected Minecraft clients and do not appear as real entries in the player list. Their movement and melee targeting are provided by vanilla mob AI.
+- Actual protocol-level offline client sessions; bots appear as player connections rather than Zombies.
+- Unique configurable usernames and connection lifecycle cleanup.
+- Spawn near the administrator who runs the command.
+- Real Bukkit player inventory/equipment and player join/quit/chat events.
+- Basic wandering, short-range player targeting, and attributed melee damage.
+- Rule-based casual chat, with a hard limit of two replies per detected player question.
+- Manual bot chat through `/bot say`.
 
-The chat system is a local rule-based response system, not an LLM. It answers common PvP and general questions with short English phrases. It intentionally limits each detected question to at most two bot replies.
+## Important limits
 
-The configured mace style currently equips a mace but does not implement player-only mace smash timing or wind-charge combos. Crystal PvP, respawn-anchor PvP, spear-mace combo execution, true player inventory handling, player skins, real client movement, W-tapping, and packet-level player emulation are **not implemented** in this initial build. These require a separate bot-client/protocol architecture or version-specific server internals; they must not be represented as working features until implemented and tested.
+- Offline-mode usernames are not authenticated. Anyone who can connect may claim an unused username; protect the server with a whitelist, firewall, and strict access controls. Do not expose an offline-mode server publicly without appropriate protection.
+- Offline-mode profiles do not automatically receive the owner's Mojang skin. This build currently uses the server's default offline profile appearance; custom signed texture-property injection is a separate feature and is not claimed as implemented.
+- Basic movement and damage are functional foundations, not advanced human-level pathfinding or competitive PvP. Crystal PvP, respawn-anchor PvP, mace smash/wind-charge combos, spear combos, shield tactics, W-tapping, looting, economy/shop/auction workflows, team/claim decisions, and crate interaction are not implemented yet.
+- Plugins that listen to normal Bukkit player events can see these clients as players. That does not guarantee every plugin feature works: some plugins explicitly reject offline profiles, bot-like connection patterns, or untrusted UUIDs.
+- This build must be tested on the exact host/server build. A local CI compile cannot prove that a managed host permits loopback bot connections.
 
-## Compatibility
+## Security
 
-The project currently compiles against Paper API 1.21.4 and Java 21. This is a conservative baseline, not a guarantee for later Minecraft protocol versions. Test against the exact Paper/Purpur build before production use.
-
-## Configuration
-
-Edit `plugins/RealPlayersAI/config.yml`. Set `bots.max-count`, names, target range, combat equipment style, and chat behavior. Reload with `/bot reload`.
+Only grant `mcbots.admin` to trusted staff. Use a whitelist and network firewall. Offline-mode is not an identity or anti-impersonation system.
