@@ -1,6 +1,7 @@
 # McBots 2.2.0
 # Supports Paper/Purpur API 1.21+ through 26.3.
-# For servers older than 26.3, install a ViaVersion build compatible with that server.
+# For 1.21.0-1.21.10, install ViaVersion. For 1.21.12+ and 26.x, install ViaBackwards.
+# 1.21.11 can connect directly.
 # This plugin opens real offline-mode Java client connections to this Paper server.
 connection:
   # 127.0.0.1 is correct when the plugin and server run in the same JVM/host.
