@@ -1,0 +1,15 @@
+name: RealPlayersAI
+version: 1.0.0
+main: dev.flovex.mcbots.RealPlayersAI
+api-version: '1.21'
+authors: [Flovex]
+description: Player-like social and combat bots for Paper and Purpur.
+commands:
+  bot:
+    description: Manage RealPlayersAI bots.
+    usage: /bot <spawn|remove|removeall|count|list|reload|info>
+    permission: realplayersai.admin
+permissions:
+  realplayersai.admin:
+    description: Allows full bot administration.
+    default: op
