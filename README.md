@@ -66,3 +66,6 @@ Only grant `mcbots.admin` to trusted staff. Use a whitelist and network firewall
 
 
 Build verification: GitHub Actions compiles the shaded release artifact on every push and pull request.
+
+
+CI check: rank quota release build validation.
