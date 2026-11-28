@@ -31,9 +31,11 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.Serverbound
 
 import java.net.InetSocketAddress;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -52,9 +54,14 @@ public final class BotManager implements Listener {
     private final Map<String, Location> pendingSpawns = new HashMap<>();
     private final Map<String, String> pendingRanks = new HashMap<>();
     private final Map<String, Location> roamTargets = new ConcurrentHashMap<>();
+    private final Deque<SpawnRequest> spawnQueue = new ArrayDeque<>();
+    private final Deque<RankAssignment> rankQueue = new ArrayDeque<>();
     private final Set<String> usedNames = new HashSet<>();
     private List<String> configuredNames;
     private BukkitTask brainTask;
+    private BukkitTask spawnTask;
+    private BukkitTask rankTask;
+    private boolean spawnChunkLoadInFlight;
     private long tick;
 
     public BotManager(RealPlayersAI plugin) {
@@ -69,7 +76,14 @@ public final class BotManager implements Listener {
 
     public void start() {
         if (brainTask != null) brainTask.cancel();
+        if (spawnTask != null) spawnTask.cancel();
+        if (rankTask != null) rankTask.cancel();
         brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBotsSafely, 40L, 2L);
+        // Start at most one chunk request every two ticks. Paper completes the
+        // async chunk callback on the server thread after the chunk is ready.
+        spawnTask = Bukkit.getScheduler().runTaskTimer(plugin, this::processSpawnQueue, 1L, 2L);
+        // LuckPerms command execution is serialized; space assignments out.
+        rankTask = Bukkit.getScheduler().runTaskTimer(plugin, this::processRankQueue, 10L, 10L);
     }
 
     public int spawn(Player owner, int requested) {
@@ -86,7 +100,8 @@ public final class BotManager implements Listener {
     }
 
     private int spawnWithRank(World world, int requested, String rank) {
-        if (Bukkit.getOnlineMode() || world == null) return 0;
+        if (Bukkit.getOnlineMode() || world == null || rank == null
+                || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
         String bridge = plugin.requiredProtocolBridge();
         if (bridge != null && Bukkit.getPluginManager().getPlugin(bridge) == null) {
             plugin.getLogger().severe("Bot connections require " + bridge + " for server version "
@@ -94,17 +109,98 @@ public final class BotManager implements Listener {
             return 0;
         }
         int max = Math.max(1, plugin.getConfig().getInt("bots.max-count", 40));
-        int amount = Math.min(requested, Math.max(0, max - connections.size()));
-        int started = 0;
+        int alreadyReserved = connections.size() + spawnQueue.size();
+        int amount = Math.min(requested, Math.max(0, max - alreadyReserved));
+        int queued = 0;
         for (int i = 0; i < amount; i++) {
             String name = nextName();
             if (name == null) break;
-            Location spawn = findSpawn(world);
-            if (spawn == null) break;
-            connect(name, spawn, rank);
-            started++;
+            spawnQueue.addLast(new SpawnRequest(name, world, rank));
+            queued++;
         }
-        return started;
+        return queued;
+    }
+
+    private void processSpawnQueue() {
+        if (!plugin.isEnabled() || spawnChunkLoadInFlight || spawnQueue.isEmpty()) return;
+        SpawnRequest request = spawnQueue.peekFirst();
+        if (request == null) return;
+        if (!request.world().isWorldLoaded()) {
+            dropSpawnRequest(request, "world is no longer loaded");
+            return;
+        }
+
+        Location center = request.world().getSpawnLocation();
+        int radius = Math.max(64, plugin.getConfig().getInt("spawn.random-radius", 1500));
+        int x;
+        int z;
+        if (request.fallbackAttempt()) {
+            x = center.getBlockX();
+            z = center.getBlockZ();
+        } else {
+            x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
+            z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
+        }
+
+        spawnChunkLoadInFlight = true;
+        try {
+            request.world().getChunkAtAsync(x >> 4, z >> 4, true, chunk -> {
+                spawnChunkLoadInFlight = false;
+                if (!plugin.isEnabled() || spawnQueue.peekFirst() != request) return;
+                try {
+                    Location safe = findSafeLocation(request.world(), chunk, x, z);
+                    if (safe != null) {
+                        spawnQueue.removeFirst();
+                        connect(request.name(), safe, request.rank());
+                        return;
+                    }
+                    if (request.fallbackAttempt()) {
+                        dropSpawnRequest(request, "world spawn is not a safe location");
+                        return;
+                    }
+                    request.incrementAttempts();
+                    if (request.attempts() >= 48) request.setFallbackAttempt(true);
+                } catch (Exception | LinkageError failure) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING,
+                            "Could not validate spawn chunk for bot " + request.name(), failure);
+                    request.incrementAttempts();
+                    if (request.attempts() >= 48) request.setFallbackAttempt(true);
+                }
+            });
+        } catch (Exception | LinkageError failure) {
+            spawnChunkLoadInFlight = false;
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "Could not request an async spawn chunk for bot " + request.name(), failure);
+            request.incrementAttempts();
+            if (request.attempts() >= 48) request.setFallbackAttempt(true);
+        }
+    }
+
+    private Location findSafeLocation(World world, org.bukkit.Chunk chunk, int x, int z) {
+        if (world == null || chunk == null || chunk.getWorld() != world) return null;
+        int y = world.getHighestBlockYAt(x, z);
+        if (y < world.getMinHeight() || y + 2 >= world.getMaxHeight()) return null;
+        int localX = x & 15;
+        int localZ = z & 15;
+        org.bukkit.block.Block floor = chunk.getBlock(localX, y, localZ);
+        org.bukkit.block.Block feet = chunk.getBlock(localX, y + 1, localZ);
+        org.bukkit.block.Block head = chunk.getBlock(localX, y + 2, localZ);
+        if (!floor.getType().isSolid() || !feet.isPassable() || !head.isPassable()) return null;
+        return new Location(world, x + 0.5, y + 1.0, z + 0.5);
+    }
+
+    private void dropSpawnRequest(SpawnRequest request, String reason) {
+        if (spawnQueue.peekFirst() == request) spawnQueue.removeFirst();
+        usedNames.remove(key(request.name()));
+        plugin.getLogger().warning("Skipped bot " + request.name() + ": " + reason + ".");
+    }
+
+    private void processRankQueue() {
+        if (!plugin.isEnabled() || rankQueue.isEmpty()) return;
+        RankAssignment assignment = rankQueue.pollFirst();
+        if (assignment == null) return;
+        Player player = Bukkit.getPlayerExact(assignment.playerName());
+        if (player != null && player.isOnline()) assignLuckPermsGroup(player, assignment.rank());
     }
 
     public Map<String, Integer> configuredRankCounts() {
@@ -221,7 +317,7 @@ public final class BotManager implements Listener {
         Location spawn = pendingSpawns.remove(key);
         String rank = pendingRanks.get(key);
         if (rank != null) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> assignLuckPermsGroup(player, rank), 2L);
+            rankQueue.addLast(new RankAssignment(player.getName(), rank));
         }
         if (spawn != null) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -260,14 +356,15 @@ public final class BotManager implements Listener {
     }
 
     private void assignLuckPermsGroup(Player player, String rank) {
-        if (!player.isOnline()) return;
-        if (!rank.matches("[A-Za-z0-9_+-]{1,32}")) return;
+        if (!player.isOnline() || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return;
         if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
             plugin.getLogger().warning("LuckPerms is not installed; bot " + player.getName() + " will remain in the default group.");
             return;
         }
-        boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + player.getName() + " parent set " + rank);
-        if (!success) plugin.getLogger().warning("LuckPerms did not accept group assignment for " + player.getName() + " -> " + rank);
+        boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                "lp user " + player.getName() + " parent set " + rank);
+        if (!success) plugin.getLogger().warning("LuckPerms did not accept group assignment for "
+                + player.getName() + " -> " + rank);
     }
 
     private void equip(Player player) {
@@ -355,8 +452,13 @@ public final class BotManager implements Listener {
             int dx = ThreadLocalRandom.current().nextInt(-12, 13);
             int dz = ThreadLocalRandom.current().nextInt(-12, 13);
             if (dx == 0 && dz == 0) continue;
-            Location destination = current.clone().add(dx, 0, dz);
-            destination.setY(world.getHighestBlockYAt(destination) + 1);
+            int x = current.getBlockX() + dx;
+            int z = current.getBlockZ() + dz;
+            // Roaming never forces an unloaded chunk to load synchronously.
+            if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+            int y = world.getHighestBlockYAt(x, z);
+            if (y < world.getMinHeight() || y + 2 >= world.getMaxHeight()) continue;
+            Location destination = new Location(world, x + 0.5, y + 1.0, z + 0.5);
             if (destination.getBlock().isPassable()
                     && destination.clone().add(0, 1, 0).getBlock().isPassable()
                     && destination.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
@@ -378,7 +480,14 @@ public final class BotManager implements Listener {
         double nextX = current.getX() + (dx / distance) * step;
         double nextZ = current.getZ() + (dz / distance) * step;
         World world = bot.getWorld();
-        int groundY = world.getHighestBlockYAt((int) Math.floor(nextX), (int) Math.floor(nextZ));
+        int blockX = (int) Math.floor(nextX);
+        int blockZ = (int) Math.floor(nextZ);
+        // Do not query blocks in an unloaded chunk: Bukkit may synchronously load it.
+        if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) {
+            roamTargets.remove(key(bot.getName()));
+            return;
+        }
+        int groundY = world.getHighestBlockYAt(blockX, blockZ);
         double nextY = groundY + 1.0;
         if (Math.abs(nextY - current.getY()) > 1.25) {
             roamTargets.remove(key(bot.getName()));
@@ -399,26 +508,6 @@ public final class BotManager implements Listener {
         // These clients do not send movement-input packets. Server-side velocity is
         // therefore overwritten by client position updates; teleport small steps instead.
         bot.teleport(next);
-    }
-
-    private Location findSpawn(World world) {
-        if (world == null) return null;
-        Location center = world.getSpawnLocation();
-        int radius = Math.max(64, plugin.getConfig().getInt("spawn.random-radius", 1500));
-        for (int attempt = 0; attempt < 48; attempt++) {
-            int x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
-            int z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
-            int y = world.getHighestBlockYAt(x, z);
-            Location candidate = new Location(world, x + 0.5, y + 1.0, z + 0.5);
-            if (candidate.getBlock().isPassable()
-                    && candidate.clone().add(0, 1, 0).getBlock().isPassable()
-                    && candidate.clone().subtract(0, 1, 0).getBlock().getType().isSolid()) {
-                return candidate;
-            }
-        }
-        plugin.getLogger().warning("Could not find a safe random spawn location in world " + world.getName()
-                + "; using the world's spawn point.");
-        return center.add(0.5, 1.0, 0.5);
     }
 
     private String nextName() {
@@ -514,6 +603,12 @@ public final class BotManager implements Listener {
 
     public void shutdown() {
         if (brainTask != null) brainTask.cancel();
+        if (spawnTask != null) spawnTask.cancel();
+        if (rankTask != null) rankTask.cancel();
+        for (SpawnRequest request : spawnQueue) usedNames.remove(key(request.name()));
+        spawnQueue.clear();
+        rankQueue.clear();
+        spawnChunkLoadInFlight = false;
         removeAll();
     }
 
@@ -537,5 +632,27 @@ public final class BotManager implements Listener {
 
     private String key(String name) { return name.toLowerCase(Locale.ROOT); }
 
+    private static final class SpawnRequest {
+        private final String name;
+        private final World world;
+        private final String rank;
+        private int attempts;
+        private boolean fallbackAttempt;
+
+        private SpawnRequest(String name, World world, String rank) {
+            this.name = name;
+            this.world = world;
+            this.rank = rank;
+        }
+        private String name() { return name; }
+        private World world() { return world; }
+        private String rank() { return rank; }
+        private int attempts() { return attempts; }
+        private void incrementAttempts() { attempts++; }
+        private boolean fallbackAttempt() { return fallbackAttempt; }
+        private void setFallbackAttempt(boolean value) { fallbackAttempt = value; }
+    }
+
+    private record RankAssignment(String playerName, String rank) {}
     private record BotConnection(String name, ClientSession session, String rank) {}
 }
