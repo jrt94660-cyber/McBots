@@ -63,7 +63,8 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         if (!allowed(sender)) return true;
         if (args.length == 0) {
             sender.sendMessage(ChatColor.AQUA + "McBots 2.0.0");
-            sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | remove <amount> | removeall");
+            sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
+            sender.sendMessage(ChatColor.YELLOW + "/bot remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
             return true;
         }
@@ -77,6 +78,27 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                 int started = botManager.spawn(player, amount);
                 sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s). They will appear after login.");
             }
+            case "spawnrank" -> {
+                if (!(sender instanceof org.bukkit.entity.Player player)) {
+                    sender.sendMessage(ChatColor.RED + "Run this command in-game.");
+                    return true;
+                }
+                if (args.length < 3) {
+                    sender.sendMessage(ChatColor.RED + "Usage: /bot spawnrank <rank> <amount>");
+                    return true;
+                }
+                int started = botManager.spawnRank(player, args[1], parseAmount(args, 2, 1));
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) assigned to LuckPerms group " + args[1] + ".");
+            }
+            case "spawnconfigured" -> {
+                if (!(sender instanceof org.bukkit.entity.Player player)) {
+                    sender.sendMessage(ChatColor.RED + "Run this command in-game.");
+                    return true;
+                }
+                int started = botManager.spawnConfigured(player);
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) using configured rank quotas.");
+            }
+            case "ranks" -> sender.sendMessage(ChatColor.AQUA + botManager.rankSummary());
             case "remove" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.remove(parseAmount(args, 1, 1)) + " bot(s).");
             case "removeall" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.removeAll() + " bot(s).");
             case "count" -> sender.sendMessage(ChatColor.AQUA + "Connected bots: " + botManager.count());
@@ -107,9 +129,11 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return List.of("spawn", "remove", "removeall", "count", "list", "info", "say", "reload");
+        if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "ranks", "remove", "removeall", "count", "list", "info", "say", "reload");
         if (args.length == 2 && List.of("spawn", "remove").contains(args[0].toLowerCase(Locale.ROOT))) return List.of("1", "3", "5", "10");
+        if (args.length == 2 && args[0].equalsIgnoreCase("spawnrank")) return new java.util.ArrayList<>(botManager.configuredRankCounts().keySet());
         if (args.length == 2 && List.of("info", "say").contains(args[0].toLowerCase(Locale.ROOT))) return botManager.names();
+        if (args.length == 3 && args[0].equalsIgnoreCase("spawnrank")) return List.of("1", "2", "5", "10");
         return List.of();
     }
 }
