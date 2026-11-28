@@ -47,6 +47,7 @@ public final class BotManager implements Listener {
     private final RealPlayersAI plugin;
     private final Map<String, BotConnection> connections = new LinkedHashMap<>();
     private final Map<String, Location> pendingSpawns = new HashMap<>();
+    private final Map<String, String> pendingRanks = new HashMap<>();
     private final Set<String> usedNames = new HashSet<>();
     private List<String> configuredNames;
     private BukkitTask brainTask;
@@ -68,8 +69,17 @@ public final class BotManager implements Listener {
     }
 
     public int spawn(Player owner, int requested) {
-        if (Bukkit.getOnlineMode()) return 0;
-        int max = Math.max(1, plugin.getConfig().getInt("bots.max-count", 12));
+        return spawnWithRank(owner, requested, plugin.getConfig().getString("bots.default-rank", "default"));
+    }
+
+    public int spawnRank(Player owner, String rank, int requested) {
+        if (rank == null || !rank.matches("[A-Za-z0-9_-]{1,32}")) return 0;
+        return spawnWithRank(owner, requested, rank);
+    }
+
+    private int spawnWithRank(Player owner, int requested, String rank) {
+        if (Bukkit.getOnlineMode() || owner == null) return 0;
+        int max = Math.max(1, plugin.getConfig().getInt("bots.max-count", 40));
         int amount = Math.min(requested, Math.max(0, max - connections.size()));
         int started = 0;
         for (int i = 0; i < amount; i++) {
@@ -77,13 +87,42 @@ public final class BotManager implements Listener {
             if (name == null) break;
             Location spawn = findSpawn(owner.getLocation());
             if (spawn == null) break;
-            connect(name, spawn);
+            connect(name, spawn, rank);
             started++;
         }
         return started;
     }
 
-    private void connect(String name, Location spawn) {
+    public Map<String, Integer> configuredRankCounts() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        var section = plugin.getConfig().getConfigurationSection("rank-bots");
+        if (section == null) return counts;
+        for (String rank : section.getKeys(false)) {
+            int count = Math.max(0, section.getInt(rank, 0));
+            if (rank.matches("[A-Za-z0-9_-]{1,32}") && count > 0) counts.put(rank, count);
+        }
+        return counts;
+    }
+
+    public int spawnConfigured(Player owner) {
+        int total = 0;
+        for (Map.Entry<String, Integer> entry : configuredRankCounts().entrySet()) {
+            int remaining = Math.max(0, plugin.getConfig().getInt("bots.max-count", 40) - connections.size());
+            if (remaining == 0) break;
+            total += spawnRank(owner, entry.getKey(), Math.min(entry.getValue(), remaining));
+        }
+        return total;
+    }
+
+    public String rankSummary() {
+        Map<String, Integer> configured = configuredRankCounts();
+        if (configured.isEmpty()) return "No positive rank-bots quotas configured.";
+        List<String> lines = new ArrayList<>();
+        configured.forEach((rank, amount) -> lines.add(rank + "=" + amount));
+        return "Configured bot rank quotas: " + String.join(", ", lines);
+    }
+
+    private void connect(String name, Location spawn, String rank) {
         String host = plugin.getConfig().getString("connection.host", "127.0.0.1");
         int configuredPort = plugin.getConfig().getInt("connection.port", 0);
         int port = configuredPort > 0 ? configuredPort : Bukkit.getPort();
@@ -94,6 +133,7 @@ public final class BotManager implements Listener {
         }
 
         pendingSpawns.put(key(name), spawn.clone());
+        pendingRanks.put(key(name), rank);
         try {
             MinecraftProtocol protocol = new MinecraftProtocol(name);
             ClientSession session = ClientNetworkSessionFactory.factory()
@@ -101,7 +141,7 @@ public final class BotManager implements Listener {
                     .setProtocol(protocol)
                     .create();
             session.setFlag(MinecraftConstants.SESSION_SERVICE_KEY, new SessionService());
-            BotConnection connection = new BotConnection(name, session);
+            BotConnection connection = new BotConnection(name, session, rank);
             connections.put(key(name), connection);
             session.addListener(new SessionAdapter() {
                 @Override
@@ -116,6 +156,7 @@ public final class BotManager implements Listener {
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         connections.remove(key(name));
                         pendingSpawns.remove(key(name));
+                        pendingRanks.remove(key(name));
                         usedNames.remove(key(name));
                         plugin.getLogger().info("Bot client disconnected: " + name);
                     });
@@ -125,6 +166,7 @@ public final class BotManager implements Listener {
         } catch (Exception exception) {
             connections.remove(key(name));
             pendingSpawns.remove(key(name));
+            pendingRanks.remove(key(name));
             usedNames.remove(key(name));
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not connect bot " + name, exception);
         }
@@ -152,6 +194,10 @@ public final class BotManager implements Listener {
         String key = key(player.getName());
         if (!connections.containsKey(key)) return;
         Location spawn = pendingSpawns.remove(key);
+        String rank = pendingRanks.get(key);
+        if (rank != null) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> assignLuckPermsGroup(player, rank), 2L);
+        }
         if (spawn != null) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!player.isOnline()) return;
@@ -169,6 +215,18 @@ public final class BotManager implements Listener {
         String key = key(event.getPlayer().getName());
         if (!connections.containsKey(key)) return;
         pendingSpawns.remove(key);
+        pendingRanks.remove(key);
+    }
+
+    private void assignLuckPermsGroup(Player player, String rank) {
+        if (!player.isOnline()) return;
+        if (!rank.matches("[A-Za-z0-9_-]{1,32}")) return;
+        if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
+            plugin.getLogger().warning("LuckPerms is not installed; bot " + player.getName() + " will remain in the default group.");
+            return;
+        }
+        boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + player.getName() + " parent set " + rank);
+        if (!success) plugin.getLogger().warning("LuckPerms did not accept group assignment for " + player.getName() + " -> " + rank);
     }
 
     private void equip(Player player) {
@@ -259,6 +317,7 @@ public final class BotManager implements Listener {
     private void disconnect(String key) {
         BotConnection connection = connections.remove(key);
         pendingSpawns.remove(key);
+        pendingRanks.remove(key);
         if (connection != null) {
             Player player = Bukkit.getPlayerExact(connection.name());
             if (player != null) player.kick(Component.text("Bot removed by server administrator."));
@@ -281,6 +340,7 @@ public final class BotManager implements Listener {
     public boolean isBot(Player player) { return player != null && connections.containsKey(key(player.getName())); }
     public int count() { return (int) connections.values().stream().filter(c -> c.session().isConnected()).count(); }
     public List<String> names() { return connections.values().stream().map(BotConnection::name).toList(); }
+    public String rankOf(String name) { BotConnection c = connections.get(key(name)); return c == null ? "unknown" : c.rank(); }
 
     public Optional<String> randomBotName() {
         List<String> names = new ArrayList<>(connections.values().stream().map(BotConnection::name).toList());
@@ -291,11 +351,11 @@ public final class BotManager implements Listener {
         BotConnection connection = connections.get(key(name));
         if (connection == null) return "Bot not found.";
         Player player = Bukkit.getPlayerExact(connection.name());
-        return "Bot " + connection.name() + " | connection: " + (connection.session().isConnected() ? "connected" : "connecting")
+        return "Bot " + connection.name() + " | rank: " + connection.rank() + " | connection: " + (connection.session().isConnected() ? "connected" : "connecting")
                 + " | player entity: " + (player == null ? "not joined" : "online");
     }
 
     private String key(String name) { return name.toLowerCase(Locale.ROOT); }
 
-    private record BotConnection(String name, ClientSession session) {}
+    private record BotConnection(String name, ClientSession session, String rank) {}
 }
