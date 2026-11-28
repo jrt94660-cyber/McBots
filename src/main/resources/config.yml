@@ -100,5 +100,7 @@ combat:
 chat:
   enabled: true
   ambient-interval-seconds: 180
-  # Reply to every non-bot player chat message when bots are online.\n  question-response-chance: 1.0
-  max-bot-replies-per-question: 2\n  max-bot-replies-per-message: 2
+  # Reply to every non-bot player chat message when bots are online.
+  question-response-chance: 1.0
+  max-bot-replies-per-question: 2
+  max-bot-replies-per-message: 2
