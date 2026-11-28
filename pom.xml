@@ -4,11 +4,11 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>dev.flovex</groupId>
     <artifactId>mcbots</artifactId>
-    <version>2.1.0</version>
+    <version>2.2.3</version>
     <name>McBots</name>
     <description>Offline-mode network-connected Minecraft player bots for Paper and Purpur.</description>
     <properties>
-        <maven.compiler.release>25</maven.compiler.release>
+        <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
     <repositories>
@@ -25,23 +25,23 @@
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <version>26.3.build.258-stable</version>
+            <version>1.21-R0.1-SNAPSHOT</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>org.geysermc.mcprotocollib</groupId>
             <artifactId>protocol</artifactId>
-            <version>26.3-3</version>
+            <version>1.21.11-1</version>
         </dependency>
     </dependencies>
     <build>
-        <finalName>McBots-2.1.0</finalName>
+        <finalName>McBots-2.2.3</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.14.1</version>
-                <configuration><release>25</release></configuration>
+                <configuration><release>21</release></configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

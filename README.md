@@ -1,14 +1,19 @@
-# McBots 2.1.0
+# McBots 2.2.3
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
 ## Requirements
 
-- Paper or Purpur 26.3 (compiled against Paper API `26.3.build.258-stable`)
-- Java 25
+- Paper or Purpur **1.21.0 through 1.21.x, and 26.1 through 26.3** (compiled against the 1.21.0 Paper API)
+- Java 21 or newer for 1.21 servers; Minecraft 26.3 itself requires Java 25
+- McBots bundles the **1.21.11 client protocol** so the plugin can use Java 21 across the full range. Install the protocol translator that matches the server side:
+  - **1.21.0–1.21.10:** ViaVersion (newer bot client to older server).
+  - **1.21.11:** no translator required.
+  - **1.21.12–26.3:** ViaBackwards (older bot client to newer server).
+  - Use a translator release that explicitly supports the exact Paper/Purpur version and Java runtime.
 - `online-mode=false`
 - The server must accept loopback connections on its configured listening port.
-- The plugin uses MCProtocolLib 26.3-3, bundled into the plugin JAR.
+- The plugin uses MCProtocolLib 1.21.11-1, bundled into the plugin JAR. The plugin classes and protocol library target Java 21, with the minimum Paper API.
 
 Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic. Set `connection.port: 0` to use the server's configured port. Some managed hosts isolate local connections; in that case set the host to the server's internal address supplied by the host.
 
@@ -18,7 +23,7 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.1.0.jar`.
+Output: `target/McBots-2.2.3.jar`.
 
 ## Commands
 
@@ -48,9 +53,21 @@ Permission: `mcbots.admin` (OP by default).
 - `/bot spawn <amount>` uses `bots.default-rank`.
 - Spawn near the administrator who runs the command.
 - Real Bukkit player inventory/equipment and player join/quit/chat events.
-- Basic wandering, short-range player targeting, and attributed melee damage.
-- Rule-based casual chat, with a hard limit of two replies per detected player question.
-- Manual bot chat through `/bot say`.
+- Continuous velocity-based walking and sprinting toward roaming destinations instead of random teleport movement.\n- Basic obstacle jumping, pursuit of nearby non-bot players, and attributed melee damage.
+- Replies to every non-bot player chat message when bots are online, with exactly two distinct random bots (or fewer if fewer are connected).\n- Replies use randomized delays and varied casual responses; bot messages do not recursively trigger replies.
+- Manual bot chat through `/bot say`, using Bukkit's player chat pipeline.
+
+## Minecraft version compatibility
+
+The plugin is compiled against Paper API 1.21.0 and declares `api-version: '1.21'`, avoiding direct compile-time calls to newer Paper APIs. Bot network sessions use protocol 1.21.11; the plugin checks for the correct translator and refuses to start bot tasks when it is missing. This is one universal JAR, not separate per-version builds.
+
+## Plugin isolation and compatibility
+
+- Each bot AI update is isolated so one bot throwing an exception does not stop updates for the other bots.
+- Scheduled AI and ambient-chat tasks catch recoverable exceptions and linkage errors, log the failure, and continue on later runs.
+- Bot disconnect and shutdown cleanup tolerate scheduler shutdown races and continue cleaning up other sessions.
+- LuckPerms is an optional soft dependency; McBots continues to load without it and leaves bots in the default group when it is absent.
+- These safeguards reduce the risk of McBots task failures affecting the server, but cannot guarantee compatibility with every third-party plugin or prevent server-wide failures caused by another plugin.
 
 ## Important limits
 

@@ -30,10 +30,42 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         if (getServer().getOnlineMode()) {
             getLogger().severe("McBots requires online-mode=false for offline bot profiles. Bot connections are disabled.");
         } else {
-            botManager.start();
-            chatManager.start();
-            getLogger().info("McBots 2.1.0 enabled. Network-connected bot clients are ready.");
+            String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+            String bridge = requiredProtocolBridge();
+            if (bridge != null && getServer().getPluginManager().getPlugin(bridge) == null) {
+                getLogger().severe("McBots uses the 1.21.11 client protocol. Install " + bridge
+                        + " (with a build compatible with Minecraft " + serverVersion + ") to translate bot connections.");
+            } else {
+                botManager.start();
+                chatManager.start();
+                getLogger().info("McBots 2.2.0 enabled for Minecraft " + serverVersion + ".");
+            }
         }
+    }
+
+    public String requiredProtocolBridge() {
+        String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+        int comparison = compareVersions(serverVersion, "1.21.11");
+        if (comparison < 0) return "ViaVersion";
+        if (comparison > 0) return "ViaBackwards";
+        return null;
+    }
+
+    private int compareVersions(String left, String right) {
+        String[] a = left.split("\\.");
+        String[] b = right.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int av = i < a.length ? parseVersionPart(a[i]) : 0;
+            int bv = i < b.length ? parseVersionPart(b[i]) : 0;
+            if (av != bv) return Integer.compare(av, bv);
+        }
+        return 0;
+    }
+
+    private int parseVersionPart(String value) {
+        String digits = value.replaceAll("[^0-9].*$", "");
+        try { return Integer.parseInt(digits); }
+        catch (NumberFormatException ignored) { return 0; }
     }
 
     @Override
@@ -62,9 +94,9 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.0.0");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.0");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
-            sender.sendMessage(ChatColor.YELLOW + "/bot remove <amount> | removeall | ranks");
+            sender.sendMessage(ChatColor.YELLOW + "/bot movehere | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
             return true;
         }
@@ -98,6 +130,14 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                 int started = botManager.spawnConfigured(player);
                 sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) using configured rank quotas.");
             }
+            case "movehere" -> {
+                if (!(sender instanceof org.bukkit.entity.Player player)) {
+                    sender.sendMessage(ChatColor.RED + "Run this command in-game.");
+                    return true;
+                }
+                int moved = botManager.moveHere(player);
+                sender.sendMessage(ChatColor.GREEN + "Teleported " + moved + " bot(s) to your location.");
+            }
             case "ranks" -> sender.sendMessage(ChatColor.AQUA + botManager.rankSummary());
             case "remove" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.remove(parseAmount(args, 1, 1)) + " bot(s).");
             case "removeall" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.removeAll() + " bot(s).");
@@ -129,7 +169,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "ranks", "remove", "removeall", "count", "list", "info", "say", "reload");
+        if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "movehere", "ranks", "remove", "removeall", "count", "list", "info", "say", "reload");
         if (args.length == 2 && List.of("spawn", "remove").contains(args[0].toLowerCase(Locale.ROOT))) return List.of("1", "3", "5", "10");
         if (args.length == 2 && args[0].equalsIgnoreCase("spawnrank")) return botManager.configuredRanks();
         if (args.length == 2 && List.of("info", "say").contains(args[0].toLowerCase(Locale.ROOT))) return botManager.names();
