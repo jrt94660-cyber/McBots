@@ -4,7 +4,7 @@ McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol c
 
 ## Requirements
 
-- Paper or Purpur 26.3
+- Paper or Purpur 26.3 (compiled against Paper API `26.3.build.258-stable`)
 - Java 25
 - `online-mode=false`
 - The server must accept loopback connections on its configured listening port.
@@ -56,3 +56,6 @@ Permission: `mcbots.admin` (OP by default).
 ## Security
 
 Only grant `mcbots.admin` to trusted staff. Use a whitelist and network firewall. Offline-mode is not an identity or anti-impersonation system.
+
+
+Build verification: GitHub Actions compiles the shaded release artifact on every push and pull request.
