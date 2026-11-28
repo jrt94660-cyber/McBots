@@ -81,6 +81,13 @@ public final class BotManager implements Listener {
 
     private int spawnWithRank(Player owner, int requested, String rank) {
         if (Bukkit.getOnlineMode() || owner == null) return 0;
+        String serverVersion = Bukkit.getMinecraftVersion();
+        if (!serverVersion.startsWith("26.3")
+                && Bukkit.getPluginManager().getPlugin("ViaVersion") == null) {
+            plugin.getLogger().severe("Bot connections require ViaVersion on Minecraft " + serverVersion
+                    + " because McBots currently speaks the 26.3 client protocol.");
+            return 0;
+        }
         int max = Math.max(1, plugin.getConfig().getInt("bots.max-count", 40));
         int amount = Math.min(requested, Math.max(0, max - connections.size()));
         int started = 0;
