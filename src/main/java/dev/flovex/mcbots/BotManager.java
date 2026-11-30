@@ -526,66 +526,84 @@ public final class BotManager implements Listener {
     }
 
     private void tickBots() {
-        tick += 2;
+        tick += 2L;
+        long currentTick = tick;
         double range = Math.max(1.0, plugin.getConfig().getDouble("combat.target-range", 6.0));
         for (String name : new ArrayList<>(connections.keySet())) {
+            BotConnection connection = connections.get(name);
+            if (connection == null) continue;
+            Player bot = Bukkit.getPlayerExact(connection.name());
+            if (bot == null) continue;
             try {
-                BotConnection connection = connections.get(name);
-                if (connection == null) continue;
-                Player bot = Bukkit.getPlayerExact(connection.name());
-                if (bot == null || !bot.isOnline() || bot.isDead() || bot.getGameMode() == GameMode.SPECTATOR) continue;
-
-                Player target = null;
-                if (plugin.getConfig().getBoolean("combat.enabled", true)) {
-                    target = bot.getWorld().getPlayers().stream()
-                            .filter(player -> !isBot(player) && player.isOnline() && !player.isDead()
-                                    && player.getGameMode() != GameMode.SPECTATOR)
-                            .filter(player -> player.getLocation().distanceSquared(bot.getLocation()) <= range * range)
-                            .filter(bot::hasLineOfSight)
-                            .min(Comparator.comparingDouble(player -> player.getLocation().distanceSquared(bot.getLocation())))
-                            .orElse(null);
-                }
-
-                if (target != null) {
-                    roamTargets.remove(name);
-                    faceTarget(bot, target);
-                    double distanceSquared = bot.getLocation().distanceSquared(target.getLocation());
-                    if (distanceSquared > 3.0 * 3.0) {
-                        moveToward(bot, target.getLocation(), 0.36);
-                        faceTarget(bot, target);
-                    } else {
-                        bot.setSprinting(false);
-                        if (tick % 10 == 0) {
-                            bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
-                            faceTarget(bot, target);
-                            bot.swingMainHand();
-                            bot.attack(target);
-                        }
-                    }
-                    continue;
-                }
-
-                if (!plugin.getConfig().getBoolean("behavior.roam", true)) {
-                    bot.setSprinting(false);
-                    continue;
-                }
-
-                Location center = roamCenters.computeIfAbsent(name, ignored -> bot.getLocation().clone());
-                Location destination = roamTargets.get(name);
-                if (destination == null || destination.getWorld() != bot.getWorld()
-                        || destination.distanceSquared(bot.getLocation()) < 1.0 || tick % 240 == 0) {
-                    destination = chooseRoamDestination(center);
-                    if (destination == null) {
-                        roamTargets.remove(name);
-                        continue;
-                    }
-                    roamTargets.put(name, destination);
-                }
-                moveToward(bot, destination, 0.32);
+                SchedulerAdapter.runEntity(plugin, bot, () -> tickBot(name, bot, currentTick, range));
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING,
-                        "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
+                        "Could not schedule AI update for bot " + name, failure);
             }
+        }
+    }
+
+    /** Runs only on the region currently owning this bot entity. */
+    private void tickBot(String name, Player bot, long currentTick, double range) {
+        try {
+            if (!plugin.isEnabled() || !bot.isOnline() || bot.isDead()
+                    || bot.getGameMode() == GameMode.SPECTATOR) return;
+
+            Player target = null;
+            if (plugin.getConfig().getBoolean("combat.enabled", true)) {
+                target = bot.getNearbyEntities(range, range, range).stream()
+                        .filter(Player.class::isInstance)
+                        .map(Player.class::cast)
+                        .filter(player -> SchedulerAdapter.isOwnedByCurrentRegion(player))
+                        .filter(player -> !isBot(player) && player.isOnline() && !player.isDead()
+                                && player.getGameMode() != GameMode.SPECTATOR)
+                        .filter(player -> player.getWorld() == bot.getWorld())
+                        .filter(player -> player.getLocation().distanceSquared(bot.getLocation()) <= range * range)
+                        .filter(bot::hasLineOfSight)
+                        .min(Comparator.comparingDouble(player ->
+                                player.getLocation().distanceSquared(bot.getLocation())))
+                        .orElse(null);
+            }
+
+            if (target != null) {
+                roamTargets.remove(name);
+                faceTarget(bot, target);
+                double distanceSquared = bot.getLocation().distanceSquared(target.getLocation());
+                if (distanceSquared > 3.0 * 3.0) {
+                    moveToward(bot, target.getLocation(), 0.36);
+                    faceTarget(bot, target);
+                } else {
+                    bot.setSprinting(false);
+                    if (currentTick % 10 == 0) {
+                        bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
+                        faceTarget(bot, target);
+                        bot.swingMainHand();
+                        bot.attack(target);
+                    }
+                }
+                return;
+            }
+
+            if (!plugin.getConfig().getBoolean("behavior.roam", true)) {
+                bot.setSprinting(false);
+                return;
+            }
+
+            Location center = roamCenters.computeIfAbsent(name, ignored -> bot.getLocation().clone());
+            Location destination = roamTargets.get(name);
+            if (destination == null || destination.getWorld() != bot.getWorld()
+                    || destination.distanceSquared(bot.getLocation()) < 1.0 || currentTick % 240 == 0) {
+                destination = chooseRoamDestination(bot.getLocation(), center);
+                if (destination == null) {
+                    roamTargets.remove(name);
+                    return;
+                }
+                roamTargets.put(name, destination);
+            }
+            moveToward(bot, destination, 0.32);
+        } catch (Exception | LinkageError failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
         }
     }
 
@@ -604,7 +622,7 @@ public final class BotManager implements Listener {
      * Picks a safe destination inside a circle with a configurable radius.
      * A 25-block radius produces a 50x50-block bounding area.
      */
-    private Location chooseRoamDestination(Location center) {
+    private Location chooseRoamDestination(Location current, Location center) {
         World world = center.getWorld();
         if (world == null) return null;
         double radius = Math.max(1.0, Math.min(25.0,
@@ -614,6 +632,9 @@ public final class BotManager implements Listener {
             double distance = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radius;
             int x = (int) Math.floor(center.getX() + Math.cos(angle) * distance);
             int z = (int) Math.floor(center.getZ() + Math.sin(angle) * distance);
+            Location candidateLocation = new Location(world, x + 0.5, current.getY(), z + 0.5);
+            // Do not read blocks or chunks owned by another Folia region.
+            if (!SchedulerAdapter.isOwnedByCurrentRegion(candidateLocation)) continue;
             // Never force an unloaded chunk to load during an AI tick.
             if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
             int y = world.getHighestBlockYAt(x, z);
@@ -648,6 +669,11 @@ public final class BotManager implements Listener {
             roamTargets.remove(key(bot.getName()));
             return;
         }
+        Location ownershipProbe = new Location(world, blockX + 0.5, current.getY(), blockZ + 0.5);
+        if (!SchedulerAdapter.isOwnedByCurrentRegion(ownershipProbe)) {
+            roamTargets.remove(key(bot.getName()));
+            return;
+        }
         int groundY = world.getHighestBlockYAt(blockX, blockZ);
         double nextY = groundY + 1.0;
         if (Math.abs(nextY - current.getY()) > 1.25) {
@@ -668,9 +694,11 @@ public final class BotManager implements Listener {
         bot.setSprinting(speed >= 0.30);
         // These protocol clients do not provide movement input; server-side velocity
         // is overwritten by client updates, so move them with short server teleports.
-        if (!bot.teleport(next)) {
-            roamTargets.remove(key(bot.getName()));
-        }
+        SchedulerAdapter.teleport(bot, next).whenComplete((success, failure) -> {
+            if (failure != null || !Boolean.TRUE.equals(success)) {
+                roamTargets.remove(key(bot.getName()));
+            }
+        });
     }
 
     private String nextName() {
