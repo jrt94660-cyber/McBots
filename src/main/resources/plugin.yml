@@ -1,5 +1,5 @@
 name: McBots
-version: 2.2.6
+version: 2.2.7
 main: dev.flovex.mcbots.RealPlayersAI
 api-version: '1.21'
 authors: [Flovex]
