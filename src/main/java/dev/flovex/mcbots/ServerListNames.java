@@ -1,12 +1,5 @@
 package dev.flovex.mcbots;
 
-import com.comphenix.protocol.PacketType;
-import com.comphenix.protocol.ProtocolLibrary;
-import com.comphenix.protocol.events.ListenerPriority;
-import com.comphenix.protocol.events.PacketAdapter;
-import com.comphenix.protocol.events.PacketEvent;
-import com.comphenix.protocol.wrappers.WrappedGameProfile;
-import com.comphenix.protocol.wrappers.WrappedServerPing;
 import org.bukkit.Bukkit;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
@@ -31,7 +24,7 @@ public final class ServerListNames {
 
     private final RealPlayersAI plugin;
     private final BotManager bots;
-    private PacketAdapter packetListener;
+    private Object protocolHook;
 
     public ServerListNames(RealPlayersAI plugin, BotManager bots) {
         this.plugin = plugin;
@@ -104,42 +97,20 @@ public final class ServerListNames {
         }
     }
 
-    private void registerProtocolLib() {
-        packetListener = new PacketAdapter(plugin, ListenerPriority.NORMAL,
-                PacketType.Status.Server.SERVER_INFO) {
-            @Override
-            public void onPacketSending(PacketEvent event) {
-                try {
-                    WrappedServerPing ping = event.getPacket().getServerPings().read(0);
-                    if (ping == null || !ping.arePlayersVisible()) return;
-
-                    List<WrappedGameProfile> sample = new ArrayList<>(ping.getPlayers());
-                    Set<String> existing = new HashSet<>();
-                    for (WrappedGameProfile profile : sample) {
-                        existing.add(profile.getName().toLowerCase(java.util.Locale.ROOT));
-                    }
-                    for (String name : bots.names()) {
-                        if (sample.size() >= VANILLA_SAMPLE_LIMIT) break;
-                        if (name == null || !existing.add(name.toLowerCase(java.util.Locale.ROOT))) continue;
-                        sample.add(new WrappedGameProfile(botUuid(name), name));
-                    }
-                    ping.setPlayers(sample);
-                    event.getPacket().getServerPings().write(0, ping);
-                } catch (Exception | LinkageError failure) {
-                    plugin.getLogger().fine("Could not append bot names to Spigot status response: "
-                            + failure.getMessage());
-                }
-            }
-        };
-        ProtocolLibrary.getProtocolManager().addPacketListener(packetListener);
+    private void registerProtocolLib() throws ReflectiveOperationException {
+        Class<?> hookType = Class.forName("dev.flovex.mcbots.ProtocolLibServerListHook");
+        Object hook = hookType.getConstructor(RealPlayersAI.class, BotManager.class)
+                .newInstance(plugin, bots);
+        hookType.getMethod("start").invoke(hook);
+        protocolHook = hook;
     }
 
     public void stop() {
-        if (packetListener == null) return;
+        if (protocolHook == null) return;
         try {
-            ProtocolLibrary.getProtocolManager().removePacketListener(packetListener);
+            protocolHook.getClass().getMethod("stop").invoke(protocolHook);
         } catch (Exception | LinkageError ignored) { }
-        packetListener = null;
+        protocolHook = null;
     }
 
     private UUID botUuid(String name) {
