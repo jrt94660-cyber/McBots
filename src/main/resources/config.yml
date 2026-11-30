@@ -12,6 +12,8 @@ connection:
 spawn:
   # Random spawn radius in blocks from this world's spawn point. Chunks are loaded asynchronously and spawn requests are throttled.
   random-radius: 1500
+  # Minimum horizontal distance between any two bot spawn locations.
+  minimum-distance: 200
 
 bots:
   max-count: 100
