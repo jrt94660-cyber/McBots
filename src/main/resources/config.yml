@@ -43,6 +43,8 @@ rank-bots:
 
 behavior:
   roam: true
+  # 25-block radius = 50x50-block circular roaming area around each bot's spawn.
+  roam-radius: 25.0
 
 combat:
   enabled: true
