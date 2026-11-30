@@ -122,7 +122,7 @@ public final class BotManager implements Listener {
         String bridge = plugin.requiredProtocolBridge();
         if (bridge != null && Bukkit.getPluginManager().getPlugin(bridge) == null) {
             plugin.getLogger().severe("Bot connections require " + bridge + " for server version "
-                    + Bukkit.getMinecraftVersion() + " because McBots uses the 1.21.11 client protocol.");
+                    + Bukkit.getBukkitVersion() + " because McBots uses the 1.21.11 client protocol.");
             return 0;
         }
         int max = Math.max(1, plugin.getConfig().getInt("bots.max-count", 40));
