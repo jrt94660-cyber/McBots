@@ -92,12 +92,11 @@ public final class BotManager implements Listener {
         if (brainTask != null) brainTask.cancel();
         if (spawnTask != null) spawnTask.cancel();
         if (rankTask != null) rankTask.cancel();
-        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBotsSafely, 40L, 2L);
-        // Start at most one chunk request every two ticks. Paper completes the
-        // async chunk callback on the server thread after the chunk is ready.
-        spawnTask = Bukkit.getScheduler().runTaskTimer(plugin, this::processSpawnQueue, 1L, 2L);
-        // LuckPerms command execution is serialized; space assignments out.
-        rankTask = Bukkit.getScheduler().runTaskTimer(plugin, this::processRankQueue, 10L, 10L);
+        brainTask = SchedulerAdapter.repeatGlobal(plugin, this::tickBotsSafely, 40L, 2L);
+        // Chunk access is handed to the scheduler for the region that owns it.
+        spawnTask = SchedulerAdapter.repeatGlobal(plugin, this::processSpawnQueue, 1L, 2L);
+        // LuckPerms command execution is serialized on the global scheduler.
+        rankTask = SchedulerAdapter.repeatGlobal(plugin, this::processRankQueue, 10L, 10L);
     }
 
     public int spawn(Player owner, int requested) {
