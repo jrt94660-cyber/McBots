@@ -65,6 +65,9 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     }
 
     private int compareVersions(String left, String right) {
+        // Bukkit#getBukkitVersion includes the API suffix (for example -R0.1-SNAPSHOT).
+        left = left.split("-", 2)[0];
+        right = right.split("-", 2)[0];
         String[] a = left.split("\\.");
         String[] b = right.split("\\.");
         for (int i = 0; i < Math.max(a.length, b.length); i++) {
