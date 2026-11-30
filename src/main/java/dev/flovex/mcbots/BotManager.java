@@ -183,7 +183,10 @@ public final class BotManager implements Listener {
             plugin.getLogger().log(java.util.logging.Level.WARNING,
                     "Could not request an async spawn chunk for bot " + request.name(), failure);
             request.incrementAttempts();
-            if (request.attempts() >= 48) request.setFallbackAttempt(true);
+            if (request.attempts() >= 48) {
+                dropSpawnRequest(request, "could not find a safe location at least "
+                        + minimumSpawnDistance() + " blocks from every other bot");
+            }
         }
     }
 
