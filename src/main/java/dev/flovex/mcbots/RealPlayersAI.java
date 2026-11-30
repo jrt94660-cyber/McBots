@@ -33,7 +33,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         if (getServer().getOnlineMode()) {
             getLogger().severe("McBots requires online-mode=false for offline bot profiles. Bot connections are disabled.");
         } else {
-            String serverVersion = Bukkit.getMinecraftVersion();
+            String serverVersion = Bukkit.getBukkitVersion();
             if (!isSupportedMinecraftVersion(serverVersion)) {
                 getLogger().severe("McBots supports Minecraft 1.21.11 through 26.3. Detected " + serverVersion + "; bot connections are disabled.");
                 return;
@@ -57,7 +57,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     }
 
     public String requiredProtocolBridge() {
-        String serverVersion = Bukkit.getMinecraftVersion();
+        String serverVersion = Bukkit.getBukkitVersion();
         int comparison = compareVersions(serverVersion, "1.21.11");
         if (comparison < 0) return null;
         if (comparison > 0) return "ViaBackwards";
