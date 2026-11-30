@@ -402,7 +402,7 @@ public final class BotManager implements Listener {
 
     private void tickBots() {
         tick += 2;
-        double range = Math.max(4.0, plugin.getConfig().getDouble("combat.target-range", 20.0));
+        double range = Math.max(1.0, plugin.getConfig().getDouble("combat.target-range", 6.0));
         for (String name : new ArrayList<>(connections.keySet())) {
             try {
                 BotConnection connection = connections.get(name);
@@ -416,19 +416,23 @@ public final class BotManager implements Listener {
                             .filter(player -> !isBot(player) && player.isOnline() && !player.isDead()
                                     && player.getGameMode() != GameMode.SPECTATOR)
                             .filter(player -> player.getLocation().distanceSquared(bot.getLocation()) <= range * range)
+                            .filter(bot::hasLineOfSight)
                             .min(Comparator.comparingDouble(player -> player.getLocation().distanceSquared(bot.getLocation())))
                             .orElse(null);
                 }
 
                 if (target != null) {
                     roamTargets.remove(name);
+                    faceTarget(bot, target);
                     double distanceSquared = bot.getLocation().distanceSquared(target.getLocation());
-                    if (distanceSquared > 3.2 * 3.2) {
-                        moveToward(bot, target.getLocation(), distanceSquared > 7.0 * 7.0 ? 0.20 : 0.14);
+                    if (distanceSquared > 3.0 * 3.0) {
+                        moveToward(bot, target.getLocation(), 0.36);
+                        faceTarget(bot, target);
                     } else {
                         bot.setSprinting(false);
-                        if (tick % 20 == 0) {
+                        if (tick % 10 == 0) {
                             bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
+                            faceTarget(bot, target);
                             bot.swingMainHand();
                             bot.attack(target);
                         }
@@ -460,6 +464,17 @@ public final class BotManager implements Listener {
         }
     }
 
+    private void faceTarget(Player bot, Player target) {
+        if (bot.getWorld() != target.getWorld()) return;
+        Location eye = bot.getEyeLocation();
+        Location targetEye = target.getEyeLocation();
+        Vector direction = targetEye.toVector().subtract(eye.toVector());
+        if (direction.lengthSquared() < 1.0E-6) return;
+        direction.normalize();
+        float yaw = (float) Math.toDegrees(Math.atan2(-direction.getX(), direction.getZ()));
+        float pitch = (float) Math.toDegrees(-Math.asin(direction.getY()));
+        bot.setRotation(yaw, pitch);
+    }
     /**
      * Picks a safe destination inside a circle with a configurable radius.
      * A 25-block radius produces a 50x50-block bounding area.
