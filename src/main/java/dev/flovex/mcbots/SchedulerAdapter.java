@@ -110,6 +110,15 @@ public final class SchedulerAdapter {
         }
     }
 
+    public static boolean isOwnedByCurrentRegion(Entity entity) {
+        try {
+            Method method = Bukkit.class.getMethod("isOwnedByCurrentRegion", Entity.class);
+            return Boolean.TRUE.equals(method.invoke(null, entity));
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return true;
+        }
+    }
+
     public static CompletableFuture<Boolean> teleport(Entity entity, Location destination) {
         try {
             Method async = entity.getClass().getMethod("teleportAsync", Location.class);
