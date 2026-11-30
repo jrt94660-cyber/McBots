@@ -1,4 +1,4 @@
-# McBots 2.2.3
+# McBots 2.2.7
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
@@ -23,13 +23,17 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.2.3.jar`.
+Output: `target/McBots-2.2.7.jar`.
+
+## Bot usernames
+
+Bot usernames are stored separately in `plugins/McBots/names.yml`. The default file contains 100 unique usernames. Add or remove entries under `names:` (3–16 letters, numbers, or underscores), then run `/bot reload`. The default maximum is 100 bots.
 
 ## Commands
 
 | Command | Description |
 |---|---|
-| `/bot spawn <amount>` | Connect bot clients near your location |
+| `/bot spawn <amount>` | Connect bot clients near your location (up to 100 per command) |
 | `/bot spawnrank <rank> <amount>` | Spawn bots assigned to one LuckPerms group |
 | `/bot spawnconfigured` | Spawn the configured number of bots for every rank in `rank-bots` |
 | `/bot ranks` | Show configured rank quotas |
