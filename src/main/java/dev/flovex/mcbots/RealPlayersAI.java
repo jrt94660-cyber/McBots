@@ -20,6 +20,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public void onEnable() {
         saveDefaultConfig();
         saveResourceIfMissing("bots.yml");
+        saveResourceIfMissing("names.yml");
         saveResourceIfMissing("chat.yml");
         botManager = new BotManager(this);
         chatManager = new ChatManager(this, botManager);
@@ -40,7 +41,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             } else {
                 botManager.start();
                 chatManager.start();
-                getLogger().info("McBots 2.2.6 enabled for Minecraft " + serverVersion + ".");
+                getLogger().info("McBots 2.2.7 enabled for Minecraft " + serverVersion + ".");
             }
         }
     }
@@ -96,7 +97,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.6");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.7");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
             sender.sendMessage(ChatColor.YELLOW + "/bot movehere | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
