@@ -148,15 +148,8 @@ public final class BotManager implements Listener {
 
         Location center = request.world().getSpawnLocation();
         int radius = Math.max(64, plugin.getConfig().getInt("spawn.random-radius", 1500));
-        int x;
-        int z;
-        if (request.fallbackAttempt()) {
-            x = center.getBlockX();
-            z = center.getBlockZ();
-        } else {
-            x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
-            z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
-        }
+        int x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
+        int z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
 
         spawnChunkLoadInFlight = true;
         try {
@@ -170,17 +163,19 @@ public final class BotManager implements Listener {
                         connect(request.name(), safe, request.rank());
                         return;
                     }
-                    if (request.fallbackAttempt()) {
-                        dropSpawnRequest(request, "world spawn is not a safe location");
-                        return;
-                    }
                     request.incrementAttempts();
-                    if (request.attempts() >= 48) request.setFallbackAttempt(true);
+                    if (request.attempts() >= 48) {
+                        dropSpawnRequest(request, "could not find a safe location at least "
+                                + minimumSpawnDistance() + " blocks from every other bot");
+                    }
                 } catch (Exception | LinkageError failure) {
                     plugin.getLogger().log(java.util.logging.Level.WARNING,
                             "Could not validate spawn chunk for bot " + request.name(), failure);
                     request.incrementAttempts();
-                    if (request.attempts() >= 48) request.setFallbackAttempt(true);
+                    if (request.attempts() >= 48) {
+                        dropSpawnRequest(request, "could not find a safe location at least "
+                                + minimumSpawnDistance() + " blocks from every other bot");
+                    }
                 }
             });
         } catch (Exception | LinkageError failure) {
@@ -202,7 +197,41 @@ public final class BotManager implements Listener {
         org.bukkit.block.Block feet = chunk.getBlock(localX, y + 1, localZ);
         org.bukkit.block.Block head = chunk.getBlock(localX, y + 2, localZ);
         if (!floor.getType().isSolid() || !feet.isPassable() || !head.isPassable()) return null;
-        return new Location(world, x + 0.5, y + 1.0, z + 0.5);
+        Location candidate = new Location(world, x + 0.5, y + 1.0, z + 0.5);
+        return isSpawnLocationSeparated(candidate) ? candidate : null;
+    }
+
+    private double minimumSpawnDistance() {
+        return Math.max(0.0, plugin.getConfig().getDouble("spawn.minimum-distance", 200.0));
+    }
+
+    private boolean isSpawnLocationSeparated(Location candidate) {
+        double minimum = minimumSpawnDistance();
+        double minimumSquared = minimum * minimum;
+        World world = candidate.getWorld();
+        if (world == null) return false;
+
+        // Include locations reserved for bots that have connected but have not
+        // completed their initial teleport yet.
+        for (Location reserved : pendingSpawns.values()) {
+            if (reserved.getWorld() == world && horizontalDistanceSquared(candidate, reserved) < minimumSquared) {
+                return false;
+            }
+        }
+
+        // Also check bots that have already joined and completed their spawn.
+        for (BotConnection connection : connections.values()) {
+            Player bot = Bukkit.getPlayerExact(connection.name());
+            if (bot == null || !bot.isOnline() || bot.getWorld() != world) continue;
+            if (horizontalDistanceSquared(candidate, bot.getLocation()) < minimumSquared) return false;
+        }
+        return true;
+    }
+
+    private double horizontalDistanceSquared(Location first, Location second) {
+        double dx = first.getX() - second.getX();
+        double dz = first.getZ() - second.getZ();
+        return dx * dx + dz * dz;
     }
 
     private void dropSpawnRequest(SpawnRequest request, String reason) {
@@ -687,8 +716,6 @@ public final class BotManager implements Listener {
         private final World world;
         private final String rank;
         private int attempts;
-        private boolean fallbackAttempt;
-
         private SpawnRequest(String name, World world, String rank) {
             this.name = name;
             this.world = world;
@@ -699,8 +726,6 @@ public final class BotManager implements Listener {
         private String rank() { return rank; }
         private int attempts() { return attempts; }
         private void incrementAttempts() { attempts++; }
-        private boolean fallbackAttempt() { return fallbackAttempt; }
-        private void setFallbackAttempt(boolean value) { fallbackAttempt = value; }
     }
 
     private record RankAssignment(String playerName, String rank) {}
