@@ -1,4 +1,4 @@
-# McBots 2.2.11
+# McBots 2.2.12
 # Supports Paper/Purpur API 1.21+ through 26.3.
 # For 1.21.0-1.21.10, install ViaVersion. For 1.21.12+ and 26.x, install ViaBackwards.
 # 1.21.11 can connect directly.
@@ -17,31 +17,13 @@ spawn:
 
 bots:
   max-count: 100
-  # Used by /bot spawn <amount> when no rank is specified.
-  default-rank: default
   equip-default-gear: true
 
 
-# Number of bot accounts assigned to each LuckPerms primary group.
-# Default setup spawns 20 bots, all assigned to the default group.
-# Edit these values, then run /bot spawnconfigured.
-# All groups must already exist in LuckPerms. Counts are independent quotas.
-rank-bots:
-  founder: 0
-  owner: 0
-  dev: 0
-  manager: 0
-  admin: 0
-  mod: 0
-  helper: 0
-  patron++: 0
-  patron+: 0
-  patron: 0
-  famous: 0
-  media+: 0
-  media: 0
-  booster: 0
-  default: 20
+# Rank quotas are generated automatically from loaded LuckPerms groups.
+# Set the desired bot count beside each generated group under rank-bots.
+# Run /bot syncranks to refresh the list without restarting.
+rank-bots: {}
 
 behavior:
   roam: true
