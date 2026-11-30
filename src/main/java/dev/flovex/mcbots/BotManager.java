@@ -139,7 +139,7 @@ public final class BotManager implements Listener {
     }
 
     private void processSpawnQueue() {
-        if (!plugin.isEnabled() || spawnChunkLoadInFlight || spawnQueue.isEmpty()) return;
+        if (!plugin.isEnabled() || spawnChunkLoadInFlight.get() || spawnQueue.isEmpty()) return;
         SpawnRequest request = spawnQueue.peekFirst();
         if (request == null) return;
         if (Bukkit.getWorld(request.world().getUID()) == null) {
@@ -151,16 +151,20 @@ public final class BotManager implements Listener {
         int radius = Math.max(64, plugin.getConfig().getInt("spawn.random-radius", 1500));
         int x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
         int z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        if (!spawnChunkLoadInFlight.compareAndSet(false, true)) return;
 
-        spawnChunkLoadInFlight = true;
         try {
-            request.world().getChunkAtAsync(x >> 4, z >> 4, true, chunk -> {
-                spawnChunkLoadInFlight = false;
-                if (!plugin.isEnabled() || spawnQueue.peekFirst() != request) return;
+            SchedulerAdapter.runRegion(plugin, request.world(), chunkX, chunkZ, () -> {
                 try {
+                    if (!plugin.isEnabled() || spawnQueue.peekFirst() != request) return;
+                    // This is deliberately synchronous inside the owning region. It is
+                    // safe on Folia and falls back to the server thread on Spigot.
+                    org.bukkit.Chunk chunk = request.world().getChunkAt(chunkX, chunkZ);
                     Location safe = findSafeLocation(request.world(), chunk, x, z);
                     if (safe != null) {
-                        spawnQueue.removeFirst();
+                        spawnQueue.remove(request);
                         connect(request.name(), safe, request.rank());
                         return;
                     }
@@ -177,12 +181,14 @@ public final class BotManager implements Listener {
                         dropSpawnRequest(request, "could not find a safe location at least "
                                 + minimumSpawnDistance() + " blocks from every other bot");
                     }
+                } finally {
+                    spawnChunkLoadInFlight.set(false);
                 }
             });
         } catch (Exception | LinkageError failure) {
-            spawnChunkLoadInFlight = false;
+            spawnChunkLoadInFlight.set(false);
             plugin.getLogger().log(java.util.logging.Level.WARNING,
-                    "Could not request an async spawn chunk for bot " + request.name(), failure);
+                    "Could not schedule spawn chunk for bot " + request.name(), failure);
             request.incrementAttempts();
             if (request.attempts() >= 48) {
                 dropSpawnRequest(request, "could not find a safe location at least "
@@ -223,11 +229,11 @@ public final class BotManager implements Listener {
             }
         }
 
-        // Also check bots that have already joined and completed their spawn.
-        for (BotConnection connection : connections.values()) {
-            Player bot = Bukkit.getPlayerExact(connection.name());
-            if (bot == null || !bot.isOnline() || bot.getWorld() != world) continue;
-            if (horizontalDistanceSquared(candidate, bot.getLocation()) < minimumSquared) return false;
+        // Remembered spawn centres avoid reading entities owned by other Folia regions.
+        for (Location reserved : roamCenters.values()) {
+            if (reserved.getWorld() == world && horizontalDistanceSquared(candidate, reserved) < minimumSquared) {
+                return false;
+            }
         }
         return true;
     }
