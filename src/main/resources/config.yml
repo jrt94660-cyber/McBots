@@ -1,4 +1,4 @@
-# McBots 2.2.6
+# McBots 2.2.7
 # Supports Paper/Purpur API 1.21+ through 26.3.
 # For 1.21.0-1.21.10, install ViaVersion. For 1.21.12+ and 26.x, install ViaBackwards.
 # 1.21.11 can connect directly.
@@ -14,53 +14,11 @@ spawn:
   random-radius: 1500
 
 bots:
-  max-count: 500
+  max-count: 100
   # Used by /bot spawn <amount> when no rank is specified.
   default-rank: default
   equip-default-gear: true
 
-names:
-  - Kairoz
-  - xNexify
-  - Vyntr
-  - ItsRenz
-  - KyroFN
-  - Jaxen
-  - Noxify
-  - Zyro
-  - Renzqt
-  - Klyro
-  - Vexon
-  - Drayx
-  - Zayven
-  - Rhyx
-  - Kaizen
-  - Axero
-  - Vexel
-  - Kairox
-  - Nexar
-  - Renzu
-  - Zyven
-  - Kryzen
-  - Xyro
-  - Jexon
-  - Arvyn
-  - Vynox
-  - Zayro
-  - Kyzen
-  - Draxen
-  - Xevin
-  - Rylox
-  - Nexon
-  - Aven
-  - Zenix
-  - Jirox
-  - Klyx
-  - Raxen
-  - Veyro
-  - Xyven
-  - Zorix
-  - Kyrova
 
 # Number of bot accounts assigned to each LuckPerms primary group.
 # Default setup spawns 20 bots, all assigned to the default group.
