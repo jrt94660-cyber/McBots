@@ -365,7 +365,7 @@ public final class BotManager implements Listener {
         Player player = event.getPlayer();
         String key = key(player.getName());
         if (!connections.containsKey(key)) return;
-        Location spawn = pendingSpawns.remove(key);
+        Location spawn = pendingSpawns.get(key);
         String rank = pendingRanks.get(key);
         if (rank != null) {
             rankQueue.addLast(new RankAssignment(player.getName(), rank));
@@ -382,6 +382,7 @@ public final class BotManager implements Listener {
                     try {
                         Bukkit.getScheduler().runTask(plugin, () -> {
                             if (!plugin.isEnabled() || !player.isOnline()) return;
+                            pendingSpawns.remove(key);
                             try {
                                 player.setGameMode(GameMode.SURVIVAL);
                                 equip(player);
