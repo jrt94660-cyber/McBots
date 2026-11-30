@@ -41,7 +41,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             } else {
                 botManager.start();
                 chatManager.start();
-                getLogger().info("McBots 2.2.8 enabled for Minecraft " + serverVersion + ".");
+                getLogger().info("McBots 2.2.9 enabled for Minecraft " + serverVersion + ".");
             }
         }
     }
@@ -97,7 +97,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.8");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.9");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
             sender.sendMessage(ChatColor.YELLOW + "/bot movehere | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
