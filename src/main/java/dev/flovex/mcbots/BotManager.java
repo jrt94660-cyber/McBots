@@ -62,7 +62,7 @@ public final class BotManager implements Listener {
     private final Deque<SpawnRequest> spawnQueue = new ConcurrentLinkedDeque<>();
     private final Deque<RankAssignment> rankQueue = new ConcurrentLinkedDeque<>();
     private final Set<String> usedNames = ConcurrentHashMap.newKeySet();
-    private List<String> configuredNames;
+    private volatile List<String> configuredNames;
     private SchedulerAdapter.TaskHandle brainTask;
     private SchedulerAdapter.TaskHandle spawnTask;
     private SchedulerAdapter.TaskHandle rankTask;
@@ -665,12 +665,12 @@ public final class BotManager implements Listener {
         World world = bot.getWorld();
         int blockX = (int) Math.floor(nextX);
         int blockZ = (int) Math.floor(nextZ);
-        if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) {
+        Location ownershipProbe = new Location(world, blockX + 0.5, current.getY(), blockZ + 0.5);
+        if (!SchedulerAdapter.isOwnedByCurrentRegion(ownershipProbe)) {
             roamTargets.remove(key(bot.getName()));
             return;
         }
-        Location ownershipProbe = new Location(world, blockX + 0.5, current.getY(), blockZ + 0.5);
-        if (!SchedulerAdapter.isOwnedByCurrentRegion(ownershipProbe)) {
+        if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) {
             roamTargets.remove(key(bot.getName()));
             return;
         }
