@@ -48,7 +48,9 @@ behavior:
 
 combat:
   enabled: true
-  target-range: 20.0
+  # Bots only acquire players they can see within six blocks.
+  target-range: 6.0
+  # Follow targets and attack with the equipped sword when within melee reach.
 
 # Optional offline-profile skins. Paste the Base64 textures property value,
 # and its Mojang signature when available. The key must match a bot username.
