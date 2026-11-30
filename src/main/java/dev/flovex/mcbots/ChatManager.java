@@ -1,12 +1,9 @@
 package dev.flovex.mcbots;
 
-import io.papermc.paper.event.player.AsyncChatEvent;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.plugin.IllegalPluginAccessException;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,7 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class ChatManager implements Listener {
     private final RealPlayersAI plugin;
     private final BotManager bots;
-    private BukkitTask ambientTask;
+    private SchedulerAdapter.TaskHandle ambientTask;
 
     public ChatManager(RealPlayersAI plugin, BotManager bots) {
         this.plugin = plugin;
@@ -27,7 +24,7 @@ public final class ChatManager implements Listener {
     public void start() {
         if (ambientTask != null) ambientTask.cancel();
         long interval = Math.max(30, plugin.getConfig().getLong("chat.ambient-interval-seconds", 180)) * 20L;
-        ambientTask = Bukkit.getScheduler().runTaskTimer(plugin, this::ambientChatSafely, interval, interval);
+        ambientTask = SchedulerAdapter.repeatGlobal(plugin, this::ambientChatSafely, interval, interval);
     }
 
     public void stop() {
@@ -39,15 +36,14 @@ public final class ChatManager implements Listener {
     }
 
     @EventHandler
-    public void onChat(AsyncChatEvent event) {
+    public void onChat(AsyncPlayerChatEvent event) {
         if (bots.isBot(event.getPlayer()) || !plugin.getConfig().getBoolean("chat.enabled", true)) return;
-        String message = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
-        if (message.isEmpty()) return;
+        String message = event.getMessage().trim();
+        if (message.isEmpty() || !plugin.isEnabled()) return;
         String playerName = event.getPlayer().getName();
-        if (!plugin.isEnabled()) return;
         try {
-            Bukkit.getScheduler().runTask(plugin, () -> scheduleReplies(playerName, message));
-        } catch (IllegalPluginAccessException ignored) {
+            SchedulerAdapter.runGlobal(plugin, () -> scheduleReplies(playerName, message));
+        } catch (Exception | LinkageError ignored) {
             // Plugin shutdown raced an asynchronous chat event.
         }
     }
@@ -66,7 +62,7 @@ public final class ChatManager implements Listener {
             String botName = candidates.get(i);
             String response = responseFor(normalized, originalMessage, i);
             long delay = ThreadLocalRandom.current().nextLong(20L, 81L) + i * 15L;
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            SchedulerAdapter.laterGlobal(plugin, () -> {
                 try {
                     if (plugin.isEnabled() && bots.isConnected(botName)) {
                         bots.sendChat(botName, response);

@@ -11,12 +11,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import com.destroystokyo.paper.profile.PlayerProfile;
-import com.destroystokyo.paper.profile.ProfileProperty;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.IllegalPluginAccessException;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
 import net.luckperms.api.LuckPerms;
@@ -37,6 +34,8 @@ import java.net.InetSocketAddress;
 import java.io.File;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
@@ -56,18 +55,18 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BotManager implements Listener {
     private final RealPlayersAI plugin;
     private final Map<String, BotConnection> connections = new ConcurrentHashMap<>();
-    private final Map<String, Location> pendingSpawns = new HashMap<>();
-    private final Map<String, String> pendingRanks = new HashMap<>();
+    private final Map<String, Location> pendingSpawns = new ConcurrentHashMap<>();
+    private final Map<String, String> pendingRanks = new ConcurrentHashMap<>();
     private final Map<String, Location> roamTargets = new ConcurrentHashMap<>();
     private final Map<String, Location> roamCenters = new ConcurrentHashMap<>();
-    private final Deque<SpawnRequest> spawnQueue = new ArrayDeque<>();
-    private final Deque<RankAssignment> rankQueue = new ArrayDeque<>();
-    private final Set<String> usedNames = new HashSet<>();
-    private List<String> configuredNames;
-    private BukkitTask brainTask;
-    private BukkitTask spawnTask;
-    private BukkitTask rankTask;
-    private boolean spawnChunkLoadInFlight;
+    private final Deque<SpawnRequest> spawnQueue = new ConcurrentLinkedDeque<>();
+    private final Deque<RankAssignment> rankQueue = new ConcurrentLinkedDeque<>();
+    private final Set<String> usedNames = ConcurrentHashMap.newKeySet();
+    private volatile List<String> configuredNames;
+    private SchedulerAdapter.TaskHandle brainTask;
+    private SchedulerAdapter.TaskHandle spawnTask;
+    private SchedulerAdapter.TaskHandle rankTask;
+    private final AtomicBoolean spawnChunkLoadInFlight = new AtomicBoolean(false);
     private long tick;
 
     public BotManager(RealPlayersAI plugin) {
@@ -93,12 +92,11 @@ public final class BotManager implements Listener {
         if (brainTask != null) brainTask.cancel();
         if (spawnTask != null) spawnTask.cancel();
         if (rankTask != null) rankTask.cancel();
-        brainTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickBotsSafely, 40L, 2L);
-        // Start at most one chunk request every two ticks. Paper completes the
-        // async chunk callback on the server thread after the chunk is ready.
-        spawnTask = Bukkit.getScheduler().runTaskTimer(plugin, this::processSpawnQueue, 1L, 2L);
-        // LuckPerms command execution is serialized; space assignments out.
-        rankTask = Bukkit.getScheduler().runTaskTimer(plugin, this::processRankQueue, 10L, 10L);
+        brainTask = SchedulerAdapter.repeatGlobal(plugin, this::tickBotsSafely, 40L, 2L);
+        // Chunk access is handed to the scheduler for the region that owns it.
+        spawnTask = SchedulerAdapter.repeatGlobal(plugin, this::processSpawnQueue, 1L, 2L);
+        // LuckPerms command execution is serialized on the global scheduler.
+        rankTask = SchedulerAdapter.repeatGlobal(plugin, this::processRankQueue, 10L, 10L);
     }
 
     public int spawn(Player owner, int requested) {
@@ -124,7 +122,7 @@ public final class BotManager implements Listener {
         String bridge = plugin.requiredProtocolBridge();
         if (bridge != null && Bukkit.getPluginManager().getPlugin(bridge) == null) {
             plugin.getLogger().severe("Bot connections require " + bridge + " for server version "
-                    + Bukkit.getMinecraftVersion() + " because McBots uses the 1.21.11 client protocol.");
+                    + Bukkit.getBukkitVersion() + " because McBots uses the 1.21.11 client protocol.");
             return 0;
         }
         int max = Math.max(1, plugin.getConfig().getInt("bots.max-count", 40));
@@ -141,7 +139,7 @@ public final class BotManager implements Listener {
     }
 
     private void processSpawnQueue() {
-        if (!plugin.isEnabled() || spawnChunkLoadInFlight || spawnQueue.isEmpty()) return;
+        if (!plugin.isEnabled() || spawnChunkLoadInFlight.get() || spawnQueue.isEmpty()) return;
         SpawnRequest request = spawnQueue.peekFirst();
         if (request == null) return;
         if (Bukkit.getWorld(request.world().getUID()) == null) {
@@ -153,16 +151,20 @@ public final class BotManager implements Listener {
         int radius = Math.max(64, plugin.getConfig().getInt("spawn.random-radius", 1500));
         int x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
         int z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-radius, radius + 1);
+        int chunkX = x >> 4;
+        int chunkZ = z >> 4;
+        if (!spawnChunkLoadInFlight.compareAndSet(false, true)) return;
 
-        spawnChunkLoadInFlight = true;
         try {
-            request.world().getChunkAtAsync(x >> 4, z >> 4, true, chunk -> {
-                spawnChunkLoadInFlight = false;
-                if (!plugin.isEnabled() || spawnQueue.peekFirst() != request) return;
+            SchedulerAdapter.runRegion(plugin, request.world(), chunkX, chunkZ, () -> {
                 try {
+                    if (!plugin.isEnabled() || spawnQueue.peekFirst() != request) return;
+                    // This is deliberately synchronous inside the owning region. It is
+                    // safe on Folia and falls back to the server thread on Spigot.
+                    org.bukkit.Chunk chunk = request.world().getChunkAt(chunkX, chunkZ);
                     Location safe = findSafeLocation(request.world(), chunk, x, z);
                     if (safe != null) {
-                        spawnQueue.removeFirst();
+                        spawnQueue.remove(request);
                         connect(request.name(), safe, request.rank());
                         return;
                     }
@@ -179,12 +181,14 @@ public final class BotManager implements Listener {
                         dropSpawnRequest(request, "could not find a safe location at least "
                                 + minimumSpawnDistance() + " blocks from every other bot");
                     }
+                } finally {
+                    spawnChunkLoadInFlight.set(false);
                 }
             });
         } catch (Exception | LinkageError failure) {
-            spawnChunkLoadInFlight = false;
+            spawnChunkLoadInFlight.set(false);
             plugin.getLogger().log(java.util.logging.Level.WARNING,
-                    "Could not request an async spawn chunk for bot " + request.name(), failure);
+                    "Could not schedule spawn chunk for bot " + request.name(), failure);
             request.incrementAttempts();
             if (request.attempts() >= 48) {
                 dropSpawnRequest(request, "could not find a safe location at least "
@@ -225,11 +229,11 @@ public final class BotManager implements Listener {
             }
         }
 
-        // Also check bots that have already joined and completed their spawn.
-        for (BotConnection connection : connections.values()) {
-            Player bot = Bukkit.getPlayerExact(connection.name());
-            if (bot == null || !bot.isOnline() || bot.getWorld() != world) continue;
-            if (horizontalDistanceSquared(candidate, bot.getLocation()) < minimumSquared) return false;
+        // Remembered spawn centres avoid reading entities owned by other Folia regions.
+        for (Location reserved : roamCenters.values()) {
+            if (reserved.getWorld() == world && horizontalDistanceSquared(candidate, reserved) < minimumSquared) {
+                return false;
+            }
         }
         return true;
     }
@@ -250,8 +254,9 @@ public final class BotManager implements Listener {
         if (!plugin.isEnabled() || rankQueue.isEmpty()) return;
         RankAssignment assignment = rankQueue.pollFirst();
         if (assignment == null) return;
-        Player player = Bukkit.getPlayerExact(assignment.playerName());
-        if (player != null && player.isOnline()) assignLuckPermsGroup(player, assignment.rank());
+        if (connections.containsKey(key(assignment.playerName()))) {
+            assignLuckPermsGroup(assignment.playerName(), assignment.rank());
+        }
     }
 
     public Map<String, Integer> configuredRankCounts() {
@@ -377,7 +382,7 @@ public final class BotManager implements Listener {
                 public void disconnected(DisconnectedEvent event) {
                     if (!plugin.isEnabled()) return;
                     try {
-                        Bukkit.getScheduler().runTask(plugin, () -> {
+                        SchedulerAdapter.runGlobal(plugin, () -> {
                             if (!plugin.isEnabled()) return;
                             connections.remove(key(name));
                             pendingSpawns.remove(key(name));
@@ -407,13 +412,42 @@ public final class BotManager implements Listener {
         String texture = plugin.getConfig().getString(path + ".texture", "");
         if (texture == null || texture.isBlank()) return;
         String signature = plugin.getConfig().getString(path + ".signature", "");
-        PlayerProfile profile = event.getPlayerProfile();
-        if (signature == null || signature.isBlank()) {
-            profile.setProperty(new ProfileProperty("textures", texture));
-        } else {
-            profile.setProperty(new ProfileProperty("textures", texture, signature));
+        // Skin profile APIs differ between server implementations. Resolve them
+        // reflectively so the Spigot build has no Paper-only class references.
+        try {
+            Object profile = event.getClass().getMethod("getPlayerProfile").invoke(event);
+            if (profile == null) return;
+            Class<?> propertyType;
+            try {
+                propertyType = Class.forName("com.destroystokyo.paper.profile.ProfileProperty");
+            } catch (ClassNotFoundException ignored) {
+                propertyType = Class.forName("org.bukkit.profile.ProfileProperty");
+            }
+            Object property;
+            if (signature == null || signature.isBlank()) {
+                property = propertyType.getConstructor(String.class, String.class).newInstance("textures", texture);
+            } else {
+                property = propertyType.getConstructor(String.class, String.class, String.class)
+                        .newInstance("textures", texture, signature);
+            }
+            for (java.lang.reflect.Method method : profile.getClass().getMethods()) {
+                if (method.getName().equals("setProperty") && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0].isAssignableFrom(propertyType)) {
+                    method.invoke(profile, property);
+                    break;
+                }
+            }
+            for (java.lang.reflect.Method method : event.getClass().getMethods()) {
+                if (method.getName().equals("setPlayerProfile") && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0].isInstance(profile)) {
+                    method.invoke(event, profile);
+                    break;
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            plugin.getLogger().fine("Skin profile injection is unavailable on this server implementation: "
+                    + failure.getMessage());
         }
-        event.setPlayerProfile(profile);
     }
 
     @EventHandler
@@ -423,36 +457,31 @@ public final class BotManager implements Listener {
         if (!connections.containsKey(key)) return;
         Location spawn = pendingSpawns.get(key);
         String rank = pendingRanks.get(key);
-        if (rank != null) {
-            rankQueue.addLast(new RankAssignment(player.getName(), rank));
-        }
-        if (spawn != null) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!plugin.isEnabled() || !player.isOnline()) return;
-                player.teleportAsync(spawn).whenComplete((success, failure) -> {
-                    if (failure != null) {
-                        plugin.getLogger().fine("Initial bot teleport failed for " + player.getName() + ": " + failure.getMessage());
-                        return;
-                    }
-                    if (!Boolean.TRUE.equals(success) || !plugin.isEnabled()) return;
+        if (rank != null) rankQueue.addLast(new RankAssignment(player.getName(), rank));
+        if (spawn == null) return;
+
+        roamCenters.put(key, spawn.clone());
+        SchedulerAdapter.laterEntity(plugin, player, () -> {
+            if (!plugin.isEnabled() || !player.isOnline()) return;
+            SchedulerAdapter.teleport(player, spawn.clone()).whenComplete((success, failure) -> {
+                if (failure != null || !Boolean.TRUE.equals(success) || !plugin.isEnabled()) {
+                    if (failure != null) plugin.getLogger().fine("Initial bot teleport failed for "
+                            + player.getName() + ": " + failure.getMessage());
+                    return;
+                }
+                SchedulerAdapter.runEntity(plugin, player, () -> {
+                    if (!plugin.isEnabled() || !player.isOnline()) return;
+                    pendingSpawns.remove(key);
                     try {
-                        Bukkit.getScheduler().runTask(plugin, () -> {
-                            if (!plugin.isEnabled() || !player.isOnline()) return;
-                            pendingSpawns.remove(key);
-                            try {
-                                player.setGameMode(GameMode.SURVIVAL);
-                                equip(player);
-                            } catch (Exception | LinkageError taskFailure) {
-                                plugin.getLogger().log(java.util.logging.Level.WARNING,
-                                        "Could not finish bot setup for " + player.getName(), taskFailure);
-                            }
-                        });
-                    } catch (IllegalPluginAccessException ignored) {
-                        // Plugin shutdown raced teleport completion.
+                        player.setGameMode(GameMode.SURVIVAL);
+                        equip(player);
+                    } catch (Exception | LinkageError taskFailure) {
+                        plugin.getLogger().log(java.util.logging.Level.WARNING,
+                                "Could not finish bot setup for " + player.getName(), taskFailure);
                     }
                 });
-            }, 2L);
-        }
+            });
+        }, 2L);
     }
 
     @EventHandler
@@ -465,16 +494,16 @@ public final class BotManager implements Listener {
         roamCenters.remove(key);
     }
 
-    private void assignLuckPermsGroup(Player player, String rank) {
-        if (!player.isOnline() || !isValidGroupName(rank)) return;
+    private void assignLuckPermsGroup(String playerName, String rank) {
+        if (!plugin.isEnabled() || !isValidGroupName(rank)) return;
         if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
-            plugin.getLogger().warning("LuckPerms is not installed; bot " + player.getName() + " will remain in the default group.");
+            plugin.getLogger().warning("LuckPerms is not installed; bot " + playerName + " will remain in the default group.");
             return;
         }
         boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                "lp user " + player.getName() + " parent set \"" + rank + "\"");
+                "lp user " + playerName + " parent set \"" + rank + "\"");
         if (!success) plugin.getLogger().warning("LuckPerms did not accept group assignment for "
-                + player.getName() + " -> " + rank);
+                + playerName + " -> " + rank);
     }
 
     private void equip(Player player) {
@@ -497,66 +526,84 @@ public final class BotManager implements Listener {
     }
 
     private void tickBots() {
-        tick += 2;
+        tick += 2L;
+        long currentTick = tick;
         double range = Math.max(1.0, plugin.getConfig().getDouble("combat.target-range", 6.0));
         for (String name : new ArrayList<>(connections.keySet())) {
+            BotConnection connection = connections.get(name);
+            if (connection == null) continue;
+            Player bot = Bukkit.getPlayerExact(connection.name());
+            if (bot == null) continue;
             try {
-                BotConnection connection = connections.get(name);
-                if (connection == null) continue;
-                Player bot = Bukkit.getPlayerExact(connection.name());
-                if (bot == null || !bot.isOnline() || bot.isDead() || bot.getGameMode() == GameMode.SPECTATOR) continue;
-
-                Player target = null;
-                if (plugin.getConfig().getBoolean("combat.enabled", true)) {
-                    target = bot.getWorld().getPlayers().stream()
-                            .filter(player -> !isBot(player) && player.isOnline() && !player.isDead()
-                                    && player.getGameMode() != GameMode.SPECTATOR)
-                            .filter(player -> player.getLocation().distanceSquared(bot.getLocation()) <= range * range)
-                            .filter(bot::hasLineOfSight)
-                            .min(Comparator.comparingDouble(player -> player.getLocation().distanceSquared(bot.getLocation())))
-                            .orElse(null);
-                }
-
-                if (target != null) {
-                    roamTargets.remove(name);
-                    faceTarget(bot, target);
-                    double distanceSquared = bot.getLocation().distanceSquared(target.getLocation());
-                    if (distanceSquared > 3.0 * 3.0) {
-                        moveToward(bot, target.getLocation(), 0.36);
-                        faceTarget(bot, target);
-                    } else {
-                        bot.setSprinting(false);
-                        if (tick % 10 == 0) {
-                            bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
-                            faceTarget(bot, target);
-                            bot.swingMainHand();
-                            bot.attack(target);
-                        }
-                    }
-                    continue;
-                }
-
-                if (!plugin.getConfig().getBoolean("behavior.roam", true)) {
-                    bot.setSprinting(false);
-                    continue;
-                }
-
-                Location center = roamCenters.computeIfAbsent(name, ignored -> bot.getLocation().clone());
-                Location destination = roamTargets.get(name);
-                if (destination == null || destination.getWorld() != bot.getWorld()
-                        || destination.distanceSquared(bot.getLocation()) < 1.0 || tick % 240 == 0) {
-                    destination = chooseRoamDestination(center);
-                    if (destination == null) {
-                        roamTargets.remove(name);
-                        continue;
-                    }
-                    roamTargets.put(name, destination);
-                }
-                moveToward(bot, destination, 0.32);
+                SchedulerAdapter.runEntity(plugin, bot, () -> tickBot(name, bot, currentTick, range));
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING,
-                        "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
+                        "Could not schedule AI update for bot " + name, failure);
             }
+        }
+    }
+
+    /** Runs only on the region currently owning this bot entity. */
+    private void tickBot(String name, Player bot, long currentTick, double range) {
+        try {
+            if (!plugin.isEnabled() || !bot.isOnline() || bot.isDead()
+                    || bot.getGameMode() == GameMode.SPECTATOR) return;
+
+            Player target = null;
+            if (plugin.getConfig().getBoolean("combat.enabled", true)) {
+                target = bot.getNearbyEntities(range, range, range).stream()
+                        .filter(Player.class::isInstance)
+                        .map(Player.class::cast)
+                        .filter(player -> SchedulerAdapter.isOwnedByCurrentRegion(player))
+                        .filter(player -> !isBot(player) && player.isOnline() && !player.isDead()
+                                && player.getGameMode() != GameMode.SPECTATOR)
+                        .filter(player -> player.getWorld() == bot.getWorld())
+                        .filter(player -> player.getLocation().distanceSquared(bot.getLocation()) <= range * range)
+                        .filter(bot::hasLineOfSight)
+                        .min(Comparator.comparingDouble(player ->
+                                player.getLocation().distanceSquared(bot.getLocation())))
+                        .orElse(null);
+            }
+
+            if (target != null) {
+                roamTargets.remove(name);
+                faceTarget(bot, target);
+                double distanceSquared = bot.getLocation().distanceSquared(target.getLocation());
+                if (distanceSquared > 3.0 * 3.0) {
+                    moveToward(bot, target.getLocation(), 0.36);
+                    faceTarget(bot, target);
+                } else {
+                    bot.setSprinting(false);
+                    if (currentTick % 10 == 0) {
+                        bot.getInventory().setItemInMainHand(new ItemStack(Material.NETHERITE_SWORD));
+                        faceTarget(bot, target);
+                        bot.swingMainHand();
+                        bot.attack(target);
+                    }
+                }
+                return;
+            }
+
+            if (!plugin.getConfig().getBoolean("behavior.roam", true)) {
+                bot.setSprinting(false);
+                return;
+            }
+
+            Location center = roamCenters.computeIfAbsent(name, ignored -> bot.getLocation().clone());
+            Location destination = roamTargets.get(name);
+            if (destination == null || destination.getWorld() != bot.getWorld()
+                    || destination.distanceSquared(bot.getLocation()) < 1.0 || currentTick % 240 == 0) {
+                destination = chooseRoamDestination(bot.getLocation(), center);
+                if (destination == null) {
+                    roamTargets.remove(name);
+                    return;
+                }
+                roamTargets.put(name, destination);
+            }
+            moveToward(bot, destination, 0.32);
+        } catch (Exception | LinkageError failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
         }
     }
 
@@ -575,7 +622,7 @@ public final class BotManager implements Listener {
      * Picks a safe destination inside a circle with a configurable radius.
      * A 25-block radius produces a 50x50-block bounding area.
      */
-    private Location chooseRoamDestination(Location center) {
+    private Location chooseRoamDestination(Location current, Location center) {
         World world = center.getWorld();
         if (world == null) return null;
         double radius = Math.max(1.0, Math.min(25.0,
@@ -585,6 +632,9 @@ public final class BotManager implements Listener {
             double distance = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radius;
             int x = (int) Math.floor(center.getX() + Math.cos(angle) * distance);
             int z = (int) Math.floor(center.getZ() + Math.sin(angle) * distance);
+            Location candidateLocation = new Location(world, x + 0.5, current.getY(), z + 0.5);
+            // Do not read blocks or chunks owned by another Folia region.
+            if (!SchedulerAdapter.isOwnedByCurrentRegion(candidateLocation)) continue;
             // Never force an unloaded chunk to load during an AI tick.
             if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
             int y = world.getHighestBlockYAt(x, z);
@@ -615,6 +665,11 @@ public final class BotManager implements Listener {
         World world = bot.getWorld();
         int blockX = (int) Math.floor(nextX);
         int blockZ = (int) Math.floor(nextZ);
+        Location ownershipProbe = new Location(world, blockX + 0.5, current.getY(), blockZ + 0.5);
+        if (!SchedulerAdapter.isOwnedByCurrentRegion(ownershipProbe)) {
+            roamTargets.remove(key(bot.getName()));
+            return;
+        }
         if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) {
             roamTargets.remove(key(bot.getName()));
             return;
@@ -639,9 +694,11 @@ public final class BotManager implements Listener {
         bot.setSprinting(speed >= 0.30);
         // These protocol clients do not provide movement input; server-side velocity
         // is overwritten by client updates, so move them with short server teleports.
-        if (!bot.teleport(next)) {
-            roamTargets.remove(key(bot.getName()));
-        }
+        SchedulerAdapter.teleport(bot, next).whenComplete((success, failure) -> {
+            if (failure != null || !Boolean.TRUE.equals(success)) {
+                roamTargets.remove(key(bot.getName()));
+            }
+        });
     }
 
     private String nextName() {
@@ -655,8 +712,8 @@ public final class BotManager implements Listener {
 
     public boolean isConnected(String name) {
         BotConnection connection = connections.get(key(name));
-        Player player = Bukkit.getPlayerExact(name);
-        return connection != null && connection.session().isConnected() && player != null && player.isOnline();
+        return connection != null && connection.session().isConnected()
+                && Bukkit.getPlayerExact(name) != null;
     }
 
     public boolean sendChat(String name, String message) {
@@ -665,13 +722,19 @@ public final class BotManager implements Listener {
         if (player == null) return false;
         String safe = message.length() > 256 ? message.substring(0, 256) : message;
         try {
-            // Use Bukkit's player chat pipeline so Paper dispatches the message as this
-            // logged-in player, rather than relying on an unsigned protocol chat packet.
-            player.chat(safe);
+            SchedulerAdapter.runEntity(plugin, player, () -> {
+                if (!plugin.isEnabled() || !player.isOnline()) return;
+                try {
+                    player.chat(safe);
+                } catch (Exception | LinkageError failure) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING,
+                            "Could not send chat as bot " + name, failure);
+                }
+            });
             return true;
         } catch (Exception | LinkageError failure) {
             plugin.getLogger().log(java.util.logging.Level.WARNING,
-                    "Could not send chat as bot " + name, failure);
+                    "Could not schedule chat for bot " + name, failure);
             return false;
         }
     }
@@ -680,18 +743,22 @@ public final class BotManager implements Listener {
     public int moveHere(Player owner) {
         if (owner == null || !owner.isOnline()) return 0;
         Location destination = owner.getLocation().clone();
-        int moved = 0;
+        int scheduled = 0;
         for (BotConnection connection : new ArrayList<>(connections.values())) {
             Player bot = Bukkit.getPlayerExact(connection.name());
-            if (bot == null || !bot.isOnline()) continue;
+            if (bot == null) continue;
             try {
-                if (bot.teleport(destination.clone())) moved++;
+                SchedulerAdapter.runEntity(plugin, bot, () -> {
+                    if (!plugin.isEnabled() || !bot.isOnline()) return;
+                    SchedulerAdapter.teleport(bot, destination.clone());
+                });
+                scheduled++;
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING,
-                        "Could not teleport bot " + bot.getName() + " to the administrator.", failure);
+                        "Could not schedule teleport for bot " + connection.name(), failure);
             }
         }
-        return moved;
+        return scheduled;
     }
 
     public int remove(int amount) {
@@ -713,7 +780,8 @@ public final class BotManager implements Listener {
         if (connection != null) {
             Player player = Bukkit.getPlayerExact(connection.name());
             try {
-                if (player != null && player.isOnline()) player.kick(Component.text("Bot removed by server administrator."));
+                if (player != null) SchedulerAdapter.runEntity(plugin, player,
+                        () -> player.kickPlayer("Bot removed by server administrator."));
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove Bukkit player for bot " + connection.name(), failure);
             }
@@ -744,7 +812,7 @@ public final class BotManager implements Listener {
         for (SpawnRequest request : spawnQueue) usedNames.remove(key(request.name()));
         spawnQueue.clear();
         rankQueue.clear();
-        spawnChunkLoadInFlight = false;
+        spawnChunkLoadInFlight.set(false);
         removeAll();
     }
 
