@@ -332,11 +332,13 @@ public final class BotManager implements Listener {
     }
 
     public String rankSummary() {
-        Map<String, Integer> configured = configuredRankCounts();
-        if (configured.isEmpty()) return "No positive rank-bots quotas configured.";
+        var section = plugin.getConfig().getConfigurationSection("rank-bots");
+        if (section == null || section.getKeys(false).isEmpty()) return "No LuckPerms groups were generated. Check that LuckPerms is installed, then run /bot syncranks.";
         List<String> lines = new ArrayList<>();
-        configured.forEach((rank, amount) -> lines.add(rank + "=" + amount));
-        return "Configured bot rank quotas: " + String.join(", ", lines);
+        section.getKeys(false).stream().filter(BotManager::isValidGroupName)
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .forEach(rank -> lines.add(rank + "=" + Math.max(0, section.getInt(rank, 0))));
+        return "LuckPerms groups (" + lines.size() + "): " + String.join(", ", lines);
     }
 
     private void connect(String name, Location spawn, String rank) {
