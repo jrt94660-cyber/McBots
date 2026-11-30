@@ -1,7 +1,7 @@
 name: Build McBots
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
     branches: [main]
 jobs:
@@ -20,6 +20,6 @@ jobs:
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
         with:
-          name: McBots-2.2.12
+          name: McBots-2.2.13
           path: target/McBots-*.jar
           if-no-files-found: error
