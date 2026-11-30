@@ -17,6 +17,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.util.Vector;
 import org.geysermc.mcprotocollib.network.ClientSession;
 import org.geysermc.mcprotocollib.network.Session;
@@ -30,6 +31,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
 
 import java.net.InetSocketAddress;
+import java.io.File;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -70,8 +72,17 @@ public final class BotManager implements Listener {
     }
 
     public void reload() {
-        configuredNames = plugin.getConfig().getStringList("names");
-        if (configuredNames.isEmpty()) configuredNames = List.of("Kairoz", "xNexify", "Vyntr", "ItsRenz", "KyroFN", "Jaxen", "Noxify", "Zyro");
+        File namesFile = new File(plugin.getDataFolder(), "names.yml");
+        YamlConfiguration namesConfig = YamlConfiguration.loadConfiguration(namesFile);
+        configuredNames = new ArrayList<>(new java.util.LinkedHashSet<>(
+                namesConfig.getStringList("names").stream()
+                        .filter(n -> n != null && n.matches("[A-Za-z0-9_]{3,16}"))
+                        .toList()));
+        if (configuredNames.isEmpty()) {
+            plugin.getLogger().warning("names.yml contains no valid usernames. No bots can be spawned.");
+        } else {
+            plugin.getLogger().info("Loaded " + configuredNames.size() + " bot usernames from names.yml.");
+        }
     }
 
     public void start() {
