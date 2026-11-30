@@ -71,6 +71,7 @@ The plugin is compiled against Spigot API 1.21.11 and declares `api-version: '1.
 - Scheduler APIs are discovered at runtime. Spigot uses the classic Bukkit scheduler fallback; no Folia classes are linked at compile time.
 - Spawn chunk loading is performed synchronously only inside the owning region task; it does not use Paper-only asynchronous chunk APIs.
 - Chat handling uses the Bukkit asynchronous player-chat event for Spigot compatibility.
+- On Folia, bot AI only reads and attacks players owned by the bot's current region, and roaming stays within that region's loaded chunks. Cross-region pursuit/combat is intentionally skipped rather than accessing another region unsafely.
 
 ## Plugin isolation and compatibility
 
