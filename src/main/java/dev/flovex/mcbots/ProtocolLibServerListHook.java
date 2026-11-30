@@ -35,7 +35,7 @@ public final class ProtocolLibServerListHook {
             public void onPacketSending(PacketEvent event) {
                 try {
                     WrappedServerPing ping = event.getPacket().getServerPings().read(0);
-                    if (ping == null || !ping.arePlayersVisible()) return;
+                    if (ping == null) return;
                     List<WrappedGameProfile> sample = new ArrayList<>(ping.getPlayers());
                     Set<String> existing = new HashSet<>();
                     for (WrappedGameProfile profile : sample) {
