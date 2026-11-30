@@ -4,7 +4,8 @@ main: dev.flovex.mcbots.RealPlayersAI
 api-version: '1.21'
 authors: [Flovex]
 folia-supported: true
-softdepend: [LuckPerms, ViaVersion, ViaBackwards, ProtocolLib]
+depend: [LuckPerms, ProtocolLib]
+softdepend: [ViaVersion, ViaBackwards]
 description: Network-connected offline-mode Java player bots for Spigot, Paper, Purpur and Folia.
 commands:
   bot:
