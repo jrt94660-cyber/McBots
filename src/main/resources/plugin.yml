@@ -1,5 +1,5 @@
 name: McBots
-version: 2.2.11
+version: 2.2.12
 main: dev.flovex.mcbots.RealPlayersAI
 api-version: '1.21'
 authors: [Flovex]
@@ -8,7 +8,7 @@ description: Network-connected offline-mode Java player bots for Paper and Purpu
 commands:
   bot:
     description: Manage McBots player clients.
-    usage: /bot <spawn|spawnrank|spawnconfigured|movehere|ranks|remove|removeall|count|list|info|say|reload>
+    usage: /bot <spawn|spawnrank|spawnconfigured|movehere|ranks|syncranks|remove|removeall|count|list|info|say|reload>
     permission: mcbots.admin
 permissions:
   mcbots.admin:
