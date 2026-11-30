@@ -41,7 +41,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             } else {
                 botManager.start();
                 chatManager.start();
-                getLogger().info("McBots 2.2.11 enabled for Minecraft " + serverVersion + ".");
+                getLogger().info("McBots 2.2.12 enabled for Minecraft " + serverVersion + ".");
             }
         }
     }
@@ -97,9 +97,9 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.11");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.12");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
-            sender.sendMessage(ChatColor.YELLOW + "/bot movehere | remove <amount> | removeall | ranks");
+            sender.sendMessage(ChatColor.YELLOW + "/bot movehere | ranks | syncranks | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
             return true;
         }
@@ -152,6 +152,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                 sender.sendMessage(ChatColor.GREEN + "Teleported " + moved + " bot(s) to your location.");
             }
             case "ranks" -> sender.sendMessage(ChatColor.AQUA + botManager.rankSummary());
+            case "syncranks" -> sender.sendMessage(ChatColor.GREEN + "Generated " + botManager.syncLuckPermsGroups() + " rank entries from LuckPerms.");
             case "remove" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.remove(parseAmount(args, 1, 1)) + " bot(s).");
             case "removeall" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.removeAll() + " bot(s).");
             case "count" -> sender.sendMessage(ChatColor.AQUA + "Connected bots: " + botManager.count());
@@ -190,7 +191,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "movehere", "ranks", "remove", "removeall", "count", "list", "info", "say", "reload");
+        if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "movehere", "ranks", "syncranks", "remove", "removeall", "count", "list", "info", "say", "reload");
         if (args.length == 2 && List.of("spawn", "remove").contains(args[0].toLowerCase(Locale.ROOT))) return List.of("1", "3", "5", "10");
         if (args.length == 2 && args[0].equalsIgnoreCase("spawnrank")) return botManager.configuredRanks();
         if (args.length == 2 && List.of("info", "say").contains(args[0].toLowerCase(Locale.ROOT))) return botManager.names();
