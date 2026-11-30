@@ -254,8 +254,9 @@ public final class BotManager implements Listener {
         if (!plugin.isEnabled() || rankQueue.isEmpty()) return;
         RankAssignment assignment = rankQueue.pollFirst();
         if (assignment == null) return;
-        Player player = Bukkit.getPlayerExact(assignment.playerName());
-        if (player != null && player.isOnline()) assignLuckPermsGroup(player, assignment.rank());
+        if (connections.containsKey(key(assignment.playerName()))) {
+            assignLuckPermsGroup(assignment.playerName(), assignment.rank());
+        }
     }
 
     public Map<String, Integer> configuredRankCounts() {
@@ -456,36 +457,31 @@ public final class BotManager implements Listener {
         if (!connections.containsKey(key)) return;
         Location spawn = pendingSpawns.get(key);
         String rank = pendingRanks.get(key);
-        if (rank != null) {
-            rankQueue.addLast(new RankAssignment(player.getName(), rank));
-        }
-        if (spawn != null) {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                if (!plugin.isEnabled() || !player.isOnline()) return;
-                player.teleportAsync(spawn).whenComplete((success, failure) -> {
-                    if (failure != null) {
-                        plugin.getLogger().fine("Initial bot teleport failed for " + player.getName() + ": " + failure.getMessage());
-                        return;
-                    }
-                    if (!Boolean.TRUE.equals(success) || !plugin.isEnabled()) return;
+        if (rank != null) rankQueue.addLast(new RankAssignment(player.getName(), rank));
+        if (spawn == null) return;
+
+        roamCenters.put(key, spawn.clone());
+        SchedulerAdapter.laterEntity(plugin, player, () -> {
+            if (!plugin.isEnabled() || !player.isOnline()) return;
+            SchedulerAdapter.teleport(player, spawn.clone()).whenComplete((success, failure) -> {
+                if (failure != null || !Boolean.TRUE.equals(success) || !plugin.isEnabled()) {
+                    if (failure != null) plugin.getLogger().fine("Initial bot teleport failed for "
+                            + player.getName() + ": " + failure.getMessage());
+                    return;
+                }
+                SchedulerAdapter.runEntity(plugin, player, () -> {
+                    if (!plugin.isEnabled() || !player.isOnline()) return;
+                    pendingSpawns.remove(key);
                     try {
-                        Bukkit.getScheduler().runTask(plugin, () -> {
-                            if (!plugin.isEnabled() || !player.isOnline()) return;
-                            pendingSpawns.remove(key);
-                            try {
-                                player.setGameMode(GameMode.SURVIVAL);
-                                equip(player);
-                            } catch (Exception | LinkageError taskFailure) {
-                                plugin.getLogger().log(java.util.logging.Level.WARNING,
-                                        "Could not finish bot setup for " + player.getName(), taskFailure);
-                            }
-                        });
-                    } catch (IllegalPluginAccessException ignored) {
-                        // Plugin shutdown raced teleport completion.
+                        player.setGameMode(GameMode.SURVIVAL);
+                        equip(player);
+                    } catch (Exception | LinkageError taskFailure) {
+                        plugin.getLogger().log(java.util.logging.Level.WARNING,
+                                "Could not finish bot setup for " + player.getName(), taskFailure);
                     }
                 });
-            }, 2L);
-        }
+            });
+        }, 2L);
     }
 
     @EventHandler
@@ -498,16 +494,16 @@ public final class BotManager implements Listener {
         roamCenters.remove(key);
     }
 
-    private void assignLuckPermsGroup(Player player, String rank) {
-        if (!player.isOnline() || !isValidGroupName(rank)) return;
+    private void assignLuckPermsGroup(String playerName, String rank) {
+        if (!plugin.isEnabled() || !isValidGroupName(rank)) return;
         if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
-            plugin.getLogger().warning("LuckPerms is not installed; bot " + player.getName() + " will remain in the default group.");
+            plugin.getLogger().warning("LuckPerms is not installed; bot " + playerName + " will remain in the default group.");
             return;
         }
         boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                "lp user " + player.getName() + " parent set \"" + rank + "\"");
+                "lp user " + playerName + " parent set \"" + rank + "\"");
         if (!success) plugin.getLogger().warning("LuckPerms did not accept group assignment for "
-                + player.getName() + " -> " + rank);
+                + playerName + " -> " + rank);
     }
 
     private void equip(Player player) {
