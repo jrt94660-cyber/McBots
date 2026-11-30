@@ -103,7 +103,7 @@ public final class BotManager implements Listener {
     }
 
     public int spawn(World world, int requested) {
-        return spawnWithRank(world, requested, plugin.getConfig().getString("bots.default-rank", "default"));
+        return spawnWithRank(world, requested, defaultLuckPermsGroup());
     }
 
     public int spawnRank(Player owner, String rank, int requested) {
@@ -111,13 +111,13 @@ public final class BotManager implements Listener {
     }
 
     public int spawnRank(World world, String rank, int requested) {
-        if (rank == null || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
+        if (rank == null || !isValidGroupName(rank)) return 0;
         return spawnWithRank(world, requested, rank);
     }
 
     private int spawnWithRank(World world, int requested, String rank) {
         if (Bukkit.getOnlineMode() || world == null || rank == null
-                || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
+                || !isValidGroupName(rank)) return 0;
         String bridge = plugin.requiredProtocolBridge();
         if (bridge != null && Bukkit.getPluginManager().getPlugin(bridge) == null) {
             plugin.getLogger().severe("Bot connections require " + bridge + " for server version "
@@ -257,7 +257,7 @@ public final class BotManager implements Listener {
         if (section == null) return counts;
         for (String rank : section.getKeys(false)) {
             int count = Math.max(0, section.getInt(rank, 0));
-            if (rank.matches("[A-Za-z0-9_+-]{1,32}") && count > 0) counts.put(rank, count);
+            if (isValidGroupName(rank) && count > 0) counts.put(rank, count);
         }
         return counts;
     }
@@ -461,13 +461,13 @@ public final class BotManager implements Listener {
     }
 
     private void assignLuckPermsGroup(Player player, String rank) {
-        if (!player.isOnline() || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return;
+        if (!player.isOnline() || !isValidGroupName(rank)) return;
         if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
             plugin.getLogger().warning("LuckPerms is not installed; bot " + player.getName() + " will remain in the default group.");
             return;
         }
         boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                "lp user " + player.getName() + " parent set " + rank);
+                "lp user " + player.getName() + " parent set \"" + rank + "\");
         if (!success) plugin.getLogger().warning("LuckPerms did not accept group assignment for "
                 + player.getName() + " -> " + rank);
     }
