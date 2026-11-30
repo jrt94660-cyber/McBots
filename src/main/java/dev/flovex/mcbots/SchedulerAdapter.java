@@ -120,14 +120,18 @@ public final class SchedulerAdapter {
     }
 
     public static CompletableFuture<Boolean> teleport(Entity entity, Location destination) {
-        try {
-            Method async = entity.getClass().getMethod("teleportAsync", Location.class);
-            Object result = async.invoke(entity, destination);
-            if (result instanceof CompletableFuture<?> future) {
-                return future.thenApply(Boolean.TRUE::equals);
+        // Folia requires asynchronous teleports when moving an entity between regions.
+        // Paper and Spigot run this callback on their normal synchronous entity thread.
+        if (isFolia()) {
+            try {
+                Method async = entity.getClass().getMethod("teleportAsync", Location.class);
+                Object result = async.invoke(entity, destination);
+                if (result instanceof CompletableFuture<?> future) {
+                    return future.thenApply(Boolean.TRUE::equals);
+                }
+            } catch (ReflectiveOperationException | LinkageError failure) {
+                return CompletableFuture.failedFuture(failure);
             }
-        } catch (ReflectiveOperationException | LinkageError ignored) {
-            // Spigot has no teleportAsync; use its synchronous teleport on the main thread.
         }
         try {
             return CompletableFuture.completedFuture(entity.teleport(destination));
