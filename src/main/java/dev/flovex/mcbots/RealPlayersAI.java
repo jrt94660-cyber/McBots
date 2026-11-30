@@ -174,7 +174,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
 
     private int parseAmount(String[] args, int index, int fallback) {
         if (args.length <= index) return fallback;
-        try { return Math.max(1, Math.min(50, Integer.parseInt(args[index]))); }
+        try { return Math.max(1, Math.min(100, Integer.parseInt(args[index]))); }
         catch (NumberFormatException ignored) { return fallback; }
     }
 
