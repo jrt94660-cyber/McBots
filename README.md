@@ -1,19 +1,18 @@
-# McBots 2.2.7
+# McBots 2.2.13
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
 ## Requirements
 
-- Paper or Purpur **1.21.0 through 1.21.x, and 26.1 through 26.3** (compiled against the 1.21.0 Paper API)
+- Spigot, Paper, Purpur or Folia **1.21.11 through 26.3** (compiled against the Spigot 1.21.11 API)
 - Java 21 or newer for 1.21 servers; Minecraft 26.3 itself requires Java 25
 - McBots bundles the **1.21.11 client protocol** so the plugin can use Java 21 across the full range. Install the protocol translator that matches the server side:
-  - **1.21.0–1.21.10:** ViaVersion (newer bot client to older server).
   - **1.21.11:** no translator required.
   - **1.21.12–26.3:** ViaBackwards (older bot client to newer server).
   - Use a translator release that explicitly supports the exact Paper/Purpur version and Java runtime.
 - `online-mode=false`
 - The server must accept loopback connections on its configured listening port.
-- The plugin uses MCProtocolLib 1.21.11-1, bundled into the plugin JAR. The plugin classes and protocol library target Java 21, with the minimum Paper API.
+- The plugin uses MCProtocolLib 1.21.11-1, bundled into the plugin JAR. The plugin classes and protocol library target Java 21, with the minimum Spigot API.
 
 Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic. Set `connection.port: 0` to use the server's configured port. Some managed hosts isolate local connections; in that case set the host to the server's internal address supplied by the host.
 
@@ -23,7 +22,7 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.2.7.jar`.
+Output: `target/McBots-2.2.13.jar`.
 
 ## Bot usernames
 
@@ -63,7 +62,15 @@ Permission: `mcbots.admin` (OP by default).
 
 ## Minecraft version compatibility
 
-The plugin is compiled against Paper API 1.21.0 and declares `api-version: '1.21'`, avoiding direct compile-time calls to newer Paper APIs. Bot network sessions use protocol 1.21.11; the plugin checks for the correct translator and refuses to start bot tasks when it is missing. This is one universal JAR, not separate per-version builds.
+The plugin is compiled against Spigot API 1.21.11 and declares `api-version: '1.21'`. It bundles the 1.21.11 bot client protocol and requires ViaBackwards on server versions newer than 1.21.11. This is one universal JAR for the supported range.
+
+## Platform and Folia compatibility
+
+- One JAR targets Spigot, Paper, Purpur and Folia from Minecraft 1.21.11 through 26.3.
+- Folia support uses the global scheduler for global queues, the region scheduler for chunk/block access, and each bot's entity scheduler for player actions and AI ticks.
+- Scheduler APIs are discovered at runtime. Spigot uses the classic Bukkit scheduler fallback; no Folia classes are linked at compile time.
+- Spawn chunk loading is performed synchronously only inside the owning region task; it does not use Paper-only asynchronous chunk APIs.
+- Chat handling uses the Bukkit asynchronous player-chat event for Spigot compatibility.
 
 ## Plugin isolation and compatibility
 
