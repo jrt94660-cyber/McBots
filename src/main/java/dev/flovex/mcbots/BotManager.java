@@ -107,8 +107,12 @@ public final class BotManager implements Listener {
     }
 
     public int spawnRank(Player owner, String rank, int requested) {
-        if (owner == null || rank == null || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
-        return spawnWithRank(owner.getWorld(), requested, rank);
+        return owner == null ? 0 : spawnRank(owner.getWorld(), rank, requested);
+    }
+
+    public int spawnRank(World world, String rank, int requested) {
+        if (rank == null || !rank.matches("[A-Za-z0-9_+-]{1,32}")) return 0;
+        return spawnWithRank(world, requested, rank);
     }
 
     private int spawnWithRank(World world, int requested, String rank) {
@@ -227,11 +231,17 @@ public final class BotManager implements Listener {
     }
 
     public int spawnConfigured(Player owner) {
+        return owner == null ? 0 : spawnConfigured(owner.getWorld());
+    }
+
+    public int spawnConfigured(World world) {
+        if (world == null) return 0;
         int total = 0;
         for (Map.Entry<String, Integer> entry : configuredRankCounts().entrySet()) {
-            int remaining = Math.max(0, plugin.getConfig().getInt("bots.max-count", 40) - connections.size());
+            int remaining = Math.max(0, plugin.getConfig().getInt("bots.max-count", 40)
+                    - connections.size() - spawnQueue.size());
             if (remaining == 0) break;
-            total += spawnRank(owner, entry.getKey(), Math.min(entry.getValue(), remaining));
+            total += spawnRank(world, entry.getKey(), Math.min(entry.getValue(), remaining));
         }
         return total;
     }
