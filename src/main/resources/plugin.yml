@@ -1,10 +1,11 @@
 name: McBots
-version: 2.2.12
+version: 2.2.13
 main: dev.flovex.mcbots.RealPlayersAI
 api-version: '1.21'
 authors: [Flovex]
+folia-supported: true
 softdepend: [LuckPerms, ViaVersion, ViaBackwards]
-description: Network-connected offline-mode Java player bots for Paper and Purpur.
+description: Network-connected offline-mode Java player bots for Spigot, Paper, Purpur and Folia.
 commands:
   bot:
     description: Manage McBots player clients.
