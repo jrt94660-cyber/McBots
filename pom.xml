@@ -4,7 +4,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>dev.flovex</groupId>
     <artifactId>mcbots</artifactId>
-    <version>2.2.13</version>
+    <version>2.2.14</version>
     <name>McBots</name>
     <description>Offline-mode network-connected Minecraft player bots for Spigot, Paper, Purpur and Folia.</description>
     <properties>
@@ -19,6 +19,10 @@
         <repository>
             <id>papermc</id>
             <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+        <repository>
+            <id>dmulloy2</id>
+            <url>https://repo.dmulloy2.net/repository/public/</url>
         </repository>
         <repository>
             <id>lucko</id>
@@ -37,6 +41,12 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
+            <groupId>net.dmulloy2</groupId>
+            <artifactId>ProtocolLib</artifactId>
+            <version>5.4.0</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
             <groupId>net.luckperms</groupId>
             <artifactId>api</artifactId>
             <version>5.4</version>
@@ -49,7 +59,7 @@
         </dependency>
     </dependencies>
     <build>
-        <finalName>McBots-2.2.13</finalName>
+        <finalName>McBots-2.2.14</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
