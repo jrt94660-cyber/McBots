@@ -33,7 +33,11 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         if (getServer().getOnlineMode()) {
             getLogger().severe("McBots requires online-mode=false for offline bot profiles. Bot connections are disabled.");
         } else {
-            String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+            String serverVersion = Bukkit.getMinecraftVersion();
+            if (!isSupportedMinecraftVersion(serverVersion)) {
+                getLogger().severe("McBots supports Minecraft 1.21.11 through 26.3. Detected " + serverVersion + "; bot connections are disabled.");
+                return;
+            }
             String bridge = requiredProtocolBridge();
             if (bridge != null && getServer().getPluginManager().getPlugin(bridge) == null) {
                 getLogger().severe("McBots uses the 1.21.11 client protocol. Install " + bridge
@@ -41,15 +45,21 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             } else {
                 botManager.start();
                 chatManager.start();
-                getLogger().info("McBots 2.2.12 enabled for Minecraft " + serverVersion + ".");
+                getLogger().info("McBots 2.2.13 enabled for Minecraft " + serverVersion
+                        + (SchedulerAdapter.isFolia() ? " (Folia scheduler mode)." : "."));
             }
         }
     }
 
+    public boolean isSupportedMinecraftVersion(String serverVersion) {
+        return compareVersions(serverVersion, "1.21.11") >= 0
+                && compareVersions(serverVersion, "26.3") <= 0;
+    }
+
     public String requiredProtocolBridge() {
-        String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+        String serverVersion = Bukkit.getMinecraftVersion();
         int comparison = compareVersions(serverVersion, "1.21.11");
-        if (comparison < 0) return "ViaVersion";
+        if (comparison < 0) return null;
         if (comparison > 0) return "ViaBackwards";
         return null;
     }
@@ -97,7 +107,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.12");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.13");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
             sender.sendMessage(ChatColor.YELLOW + "/bot movehere | ranks | syncranks | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
