@@ -712,8 +712,8 @@ public final class BotManager implements Listener {
 
     public boolean isConnected(String name) {
         BotConnection connection = connections.get(key(name));
-        Player player = Bukkit.getPlayerExact(name);
-        return connection != null && connection.session().isConnected() && player != null && player.isOnline();
+        return connection != null && connection.session().isConnected()
+                && Bukkit.getPlayerExact(name) != null;
     }
 
     public boolean sendChat(String name, String message) {
@@ -722,13 +722,19 @@ public final class BotManager implements Listener {
         if (player == null) return false;
         String safe = message.length() > 256 ? message.substring(0, 256) : message;
         try {
-            // Use Bukkit's player chat pipeline so Paper dispatches the message as this
-            // logged-in player, rather than relying on an unsigned protocol chat packet.
-            player.chat(safe);
+            SchedulerAdapter.runEntity(plugin, player, () -> {
+                if (!plugin.isEnabled() || !player.isOnline()) return;
+                try {
+                    player.chat(safe);
+                } catch (Exception | LinkageError failure) {
+                    plugin.getLogger().log(java.util.logging.Level.WARNING,
+                            "Could not send chat as bot " + name, failure);
+                }
+            });
             return true;
         } catch (Exception | LinkageError failure) {
             plugin.getLogger().log(java.util.logging.Level.WARNING,
-                    "Could not send chat as bot " + name, failure);
+                    "Could not schedule chat for bot " + name, failure);
             return false;
         }
     }
@@ -737,18 +743,22 @@ public final class BotManager implements Listener {
     public int moveHere(Player owner) {
         if (owner == null || !owner.isOnline()) return 0;
         Location destination = owner.getLocation().clone();
-        int moved = 0;
+        int scheduled = 0;
         for (BotConnection connection : new ArrayList<>(connections.values())) {
             Player bot = Bukkit.getPlayerExact(connection.name());
-            if (bot == null || !bot.isOnline()) continue;
+            if (bot == null) continue;
             try {
-                if (bot.teleport(destination.clone())) moved++;
+                SchedulerAdapter.runEntity(plugin, bot, () -> {
+                    if (!plugin.isEnabled() || !bot.isOnline()) return;
+                    SchedulerAdapter.teleport(bot, destination.clone());
+                });
+                scheduled++;
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING,
-                        "Could not teleport bot " + bot.getName() + " to the administrator.", failure);
+                        "Could not schedule teleport for bot " + connection.name(), failure);
             }
         }
-        return moved;
+        return scheduled;
     }
 
     public int remove(int amount) {
@@ -770,7 +780,8 @@ public final class BotManager implements Listener {
         if (connection != null) {
             Player player = Bukkit.getPlayerExact(connection.name());
             try {
-                if (player != null && player.isOnline()) player.kick(Component.text("Bot removed by server administrator."));
+                if (player != null) SchedulerAdapter.runEntity(plugin, player,
+                        () -> player.kickPlayer("Bot removed by server administrator."));
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not remove Bukkit player for bot " + connection.name(), failure);
             }
