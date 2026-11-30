@@ -262,6 +262,54 @@ public final class BotManager implements Listener {
         return counts;
     }
 
+    /** Rebuild rank quotas from currently loaded LuckPerms groups. */
+    public int syncLuckPermsGroups() {
+        if (Bukkit.getPluginManager().getPlugin("LuckPerms") == null) {
+            plugin.getLogger().warning("LuckPerms is not installed; rank auto-generation is unavailable.");
+            return 0;
+        }
+        try {
+            LuckPerms luckPerms = LuckPermsProvider.get();
+            Map<String, Integer> previous = new LinkedHashMap<>();
+            var oldSection = plugin.getConfig().getConfigurationSection("rank-bots");
+            if (oldSection != null) {
+                for (String name : oldSection.getKeys(false)) previous.put(name, Math.max(0, oldSection.getInt(name, 0)));
+            }
+            List<String> groupNames = luckPerms.getGroupManager().getLoadedGroups().stream()
+                    .map(Group::getName).filter(BotManager::isValidGroupName)
+                    .sorted(String.CASE_INSENSITIVE_ORDER).toList();
+            plugin.getConfig().set("rank-bots", null);
+            var generated = plugin.getConfig().createSection("rank-bots");
+            for (String groupName : groupNames) generated.set(groupName, previous.getOrDefault(groupName, 0));
+            plugin.saveConfig();
+            plugin.getLogger().info("Generated " + groupNames.size() + " rank entries from LuckPerms groups.");
+            return groupNames.size();
+        } catch (IllegalStateException | LinkageError failure) {
+            plugin.getLogger().warning("Could not read LuckPerms groups: " + failure.getMessage());
+            return 0;
+        }
+    }
+
+    private String defaultLuckPermsGroup() {
+        if (Bukkit.getPluginManager().getPlugin("LuckPerms") != null) {
+            try {
+                LuckPerms luckPerms = LuckPermsProvider.get();
+                Group defaultGroup = luckPerms.getGroupManager().getGroup("default");
+                if (defaultGroup != null) return defaultGroup.getName();
+                return luckPerms.getGroupManager().getLoadedGroups().stream()
+                        .map(Group::getName).filter(BotManager::isValidGroupName)
+                        .sorted(String.CASE_INSENSITIVE_ORDER).findFirst().orElse("default");
+            } catch (IllegalStateException | LinkageError ignored) {
+                // Use LuckPerms' conventional default group name.
+            }
+        }
+        return "default";
+    }
+
+    private static boolean isValidGroupName(String name) {
+        return name != null && name.matches("[A-Za-z0-9_.+-]{1,64}");
+    }
+
     public int spawnConfigured(Player owner) {
         return owner == null ? 0 : spawnConfigured(owner.getWorld());
     }
