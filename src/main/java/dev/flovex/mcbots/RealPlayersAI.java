@@ -15,6 +15,7 @@ import java.util.Locale;
 public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, TabCompleter {
     private BotManager botManager;
     private ChatManager chatManager;
+    private ServerListNames serverListNames;
 
     @Override
     public void onEnable() {
@@ -24,6 +25,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         saveResourceIfMissing("chat.yml");
         botManager = new BotManager(this);
         chatManager = new ChatManager(this, botManager);
+        serverListNames = new ServerListNames(this, botManager);
         getServer().getPluginManager().registerEvents(botManager, this);
         getServer().getPluginManager().registerEvents(chatManager, this);
         if (getCommand("bot") != null) {
@@ -45,7 +47,8 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             } else {
                 botManager.start();
                 chatManager.start();
-                getLogger().info("McBots 2.2.13 enabled for Minecraft " + serverVersion
+                serverListNames.start();
+                getLogger().info("McBots 2.2.14 enabled for Minecraft " + serverVersion
                         + (SchedulerAdapter.isFolia() ? " (Folia scheduler mode)." : "."));
             }
         }
@@ -86,6 +89,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
 
     @Override
     public void onDisable() {
+        if (serverListNames != null) serverListNames.stop();
         if (chatManager != null) chatManager.stop();
         if (botManager != null) botManager.shutdown();
     }
@@ -110,7 +114,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.13");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.14");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
             sender.sendMessage(ChatColor.YELLOW + "/bot movehere | ranks | syncranks | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
