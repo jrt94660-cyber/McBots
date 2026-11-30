@@ -56,6 +56,7 @@ public final class BotManager implements Listener {
     private final Map<String, Location> pendingSpawns = new HashMap<>();
     private final Map<String, String> pendingRanks = new HashMap<>();
     private final Map<String, Location> roamTargets = new ConcurrentHashMap<>();
+    private final Map<String, Location> roamCenters = new ConcurrentHashMap<>();
     private final Deque<SpawnRequest> spawnQueue = new ArrayDeque<>();
     private final Deque<RankAssignment> rankQueue = new ArrayDeque<>();
     private final Set<String> usedNames = new HashSet<>();
@@ -364,6 +365,8 @@ public final class BotManager implements Listener {
         if (!connections.containsKey(key)) return;
         pendingSpawns.remove(key);
         pendingRanks.remove(key);
+        roamTargets.remove(key);
+        roamCenters.remove(key);
     }
 
     private void assignLuckPermsGroup(Player player, String rank) {
@@ -438,17 +441,18 @@ public final class BotManager implements Listener {
                     continue;
                 }
 
+                Location center = roamCenters.computeIfAbsent(name, ignored -> bot.getLocation().clone());
                 Location destination = roamTargets.get(name);
                 if (destination == null || destination.getWorld() != bot.getWorld()
-                        || destination.distanceSquared(bot.getLocation()) < 2.25 || tick % 240 == 0) {
-                    destination = chooseRoamDestination(bot.getLocation());
+                        || destination.distanceSquared(bot.getLocation()) < 1.0 || tick % 240 == 0) {
+                    destination = chooseRoamDestination(center);
                     if (destination == null) {
                         roamTargets.remove(name);
                         continue;
                     }
                     roamTargets.put(name, destination);
                 }
-                moveToward(bot, destination, 0.12);
+                moveToward(bot, destination, 0.32);
             } catch (Exception | LinkageError failure) {
                 plugin.getLogger().log(java.util.logging.Level.WARNING,
                         "Skipping failed AI update for bot " + name + "; other bots will continue.", failure);
@@ -456,16 +460,21 @@ public final class BotManager implements Listener {
         }
     }
 
-    private Location chooseRoamDestination(Location current) {
-        World world = current.getWorld();
+    /**
+     * Picks a safe destination inside a circle with a configurable radius.
+     * A 25-block radius produces a 50x50-block bounding area.
+     */
+    private Location chooseRoamDestination(Location center) {
+        World world = center.getWorld();
         if (world == null) return null;
-        for (int attempt = 0; attempt < 12; attempt++) {
-            int dx = ThreadLocalRandom.current().nextInt(-12, 13);
-            int dz = ThreadLocalRandom.current().nextInt(-12, 13);
-            if (dx == 0 && dz == 0) continue;
-            int x = current.getBlockX() + dx;
-            int z = current.getBlockZ() + dz;
-            // Roaming never forces an unloaded chunk to load synchronously.
+        double radius = Math.max(1.0, Math.min(25.0,
+                plugin.getConfig().getDouble("behavior.roam-radius", 25.0)));
+        for (int attempt = 0; attempt < 32; attempt++) {
+            double angle = ThreadLocalRandom.current().nextDouble(0.0, Math.PI * 2.0);
+            double distance = Math.sqrt(ThreadLocalRandom.current().nextDouble()) * radius;
+            int x = (int) Math.floor(center.getX() + Math.cos(angle) * distance);
+            int z = (int) Math.floor(center.getZ() + Math.sin(angle) * distance);
+            // Never force an unloaded chunk to load during an AI tick.
             if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
             int y = world.getHighestBlockYAt(x, z);
             if (y < world.getMinHeight() || y + 2 >= world.getMaxHeight()) continue;
@@ -485,15 +494,16 @@ public final class BotManager implements Listener {
         double dx = destination.getX() - current.getX();
         double dz = destination.getZ() - current.getZ();
         double distance = Math.sqrt(dx * dx + dz * dz);
-        if (distance < 0.35) return;
+        if (distance < 0.20) return;
 
+        // The AI runs every two ticks. A 0.32-block step is visibly faster than
+        // the previous 0.12-block step while keeping movement smooth.
         double step = Math.min(speed, distance);
         double nextX = current.getX() + (dx / distance) * step;
         double nextZ = current.getZ() + (dz / distance) * step;
         World world = bot.getWorld();
         int blockX = (int) Math.floor(nextX);
         int blockZ = (int) Math.floor(nextZ);
-        // Do not query blocks in an unloaded chunk: Bukkit may synchronously load it.
         if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) {
             roamTargets.remove(key(bot.getName()));
             return;
@@ -515,10 +525,12 @@ public final class BotManager implements Listener {
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         next.setYaw(yaw);
         next.setPitch(0.0F);
-        bot.setSprinting(speed >= 0.18);
-        // These clients do not send movement-input packets. Server-side velocity is
-        // therefore overwritten by client position updates; teleport small steps instead.
-        bot.teleport(next);
+        bot.setSprinting(speed >= 0.30);
+        // These protocol clients do not provide movement input; server-side velocity
+        // is overwritten by client updates, so move them with short server teleports.
+        if (!bot.teleport(next)) {
+            roamTargets.remove(key(bot.getName()));
+        }
     }
 
     private String nextName() {
@@ -585,6 +597,8 @@ public final class BotManager implements Listener {
         BotConnection connection = connections.remove(key);
         pendingSpawns.remove(key);
         pendingRanks.remove(key);
+        roamTargets.remove(key);
+        roamCenters.remove(key);
         if (connection != null) {
             Player player = Bukkit.getPlayerExact(connection.name());
             try {
