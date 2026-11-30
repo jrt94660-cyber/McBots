@@ -469,7 +469,7 @@ public final class BotManager implements Listener {
             return;
         }
         boolean success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
-                "lp user " + player.getName() + " parent set \"" + rank + "\");
+                "lp user " + player.getName() + " parent set \"" + rank + "\"");
         if (!success) plugin.getLogger().warning("LuckPerms did not accept group assignment for "
                 + player.getName() + " -> " + rank);
     }
