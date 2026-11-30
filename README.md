@@ -1,4 +1,4 @@
-# McBots 2.2.13
+# McBots 2.2.14
 
 McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol clients to the same server using offline-mode profiles. These connections are real server-side `Player` objects: they join the player list, have player UUIDs, own Bukkit inventories, and participate in normal player join/chat/damage events. This replaces the original Zombie-entity prototype.
 
@@ -22,7 +22,7 @@ Set `connection.host` to `127.0.0.1` unless your host isolates loopback traffic.
 mvn --batch-mode clean package
 ```
 
-Output: `target/McBots-2.2.13.jar`.
+Output: `target/McBots-2.2.14.jar`.
 
 ## Bot usernames
 
@@ -63,6 +63,12 @@ Permission: `mcbots.admin` (OP by default).
 ## Minecraft version compatibility
 
 The plugin is compiled against Spigot API 1.21.11 and declares `api-version: '1.21'`. It bundles the 1.21.11 bot client protocol and requires ViaBackwards on server versions newer than 1.21.11. This is one universal JAR for the supported range.
+
+## Server-list hover names
+
+- McBots adds connected bot usernames to the multiplayer server-list hover sample without changing the displayed player count.
+- Paper, Purpur and Folia use the Paper server-list ping API.
+- Spigot uses ProtocolLib's server status packet hook. Install ProtocolLib 5.4.0 or newer on Spigot; it is an optional dependency and is not bundled in McBots.
 
 ## Platform and Folia compatibility
 
