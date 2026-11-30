@@ -122,24 +122,26 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                 sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s) in world " + world.getName() + ". They will appear after login.");
             }
             case "spawnrank" -> {
-                if (!(sender instanceof org.bukkit.entity.Player player)) {
-                    sender.sendMessage(ChatColor.RED + "Run this command in-game.");
-                    return true;
-                }
                 if (args.length < 3) {
                     sender.sendMessage(ChatColor.RED + "Usage: /bot spawnrank <rank> <amount>");
                     return true;
                 }
-                int started = botManager.spawnRank(player, args[1], parseAmount(args, 2, 1));
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) assigned to LuckPerms group " + args[1] + ".");
-            }
-            case "spawnconfigured" -> {
-                if (!(sender instanceof org.bukkit.entity.Player player)) {
-                    sender.sendMessage(ChatColor.RED + "Run this command in-game.");
+                World world = resolveSpawnWorld(sender);
+                if (world == null) {
+                    sender.sendMessage(ChatColor.RED + "No loaded world is available. Set spawn.default-world in config.yml.");
                     return true;
                 }
-                int started = botManager.spawnConfigured(player);
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) using configured rank quotas.");
+                int started = botManager.spawnRank(world, args[1], parseAmount(args, 2, 1));
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) assigned to LuckPerms group " + args[1] + " in " + world.getName() + ".");
+            }
+            case "spawnconfigured" -> {
+                World world = resolveSpawnWorld(sender);
+                if (world == null) {
+                    sender.sendMessage(ChatColor.RED + "No loaded world is available. Set spawn.default-world in config.yml.");
+                    return true;
+                }
+                int started = botManager.spawnConfigured(world);
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) using configured rank quotas in " + world.getName() + ".");
             }
             case "movehere" -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) {
@@ -170,6 +172,14 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             default -> sender.sendMessage(ChatColor.RED + "Unknown subcommand. Use /bot.");
         }
         return true;
+    }
+
+    private World resolveSpawnWorld(CommandSender sender) {
+        if (sender instanceof org.bukkit.entity.Player player) return player.getWorld();
+        String configuredWorld = getConfig().getString("spawn.default-world", "world");
+        World world = Bukkit.getWorld(configuredWorld);
+        if (world == null && !Bukkit.getWorlds().isEmpty()) world = Bukkit.getWorlds().get(0);
+        return world;
     }
 
     private int parseAmount(String[] args, int index, int fallback) {
