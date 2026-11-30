@@ -381,7 +381,7 @@ public final class BotManager implements Listener {
                 public void disconnected(DisconnectedEvent event) {
                     if (!plugin.isEnabled()) return;
                     try {
-                        Bukkit.getScheduler().runTask(plugin, () -> {
+                        SchedulerAdapter.runGlobal(plugin, () -> {
                             if (!plugin.isEnabled()) return;
                             connections.remove(key(name));
                             pendingSpawns.remove(key(name));
@@ -411,13 +411,42 @@ public final class BotManager implements Listener {
         String texture = plugin.getConfig().getString(path + ".texture", "");
         if (texture == null || texture.isBlank()) return;
         String signature = plugin.getConfig().getString(path + ".signature", "");
-        PlayerProfile profile = event.getPlayerProfile();
-        if (signature == null || signature.isBlank()) {
-            profile.setProperty(new ProfileProperty("textures", texture));
-        } else {
-            profile.setProperty(new ProfileProperty("textures", texture, signature));
+        // Skin profile APIs differ between server implementations. Resolve them
+        // reflectively so the Spigot build has no Paper-only class references.
+        try {
+            Object profile = event.getClass().getMethod("getPlayerProfile").invoke(event);
+            if (profile == null) return;
+            Class<?> propertyType;
+            try {
+                propertyType = Class.forName("com.destroystokyo.paper.profile.ProfileProperty");
+            } catch (ClassNotFoundException ignored) {
+                propertyType = Class.forName("org.bukkit.profile.ProfileProperty");
+            }
+            Object property;
+            if (signature == null || signature.isBlank()) {
+                property = propertyType.getConstructor(String.class, String.class).newInstance("textures", texture);
+            } else {
+                property = propertyType.getConstructor(String.class, String.class, String.class)
+                        .newInstance("textures", texture, signature);
+            }
+            for (java.lang.reflect.Method method : profile.getClass().getMethods()) {
+                if (method.getName().equals("setProperty") && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0].isAssignableFrom(propertyType)) {
+                    method.invoke(profile, property);
+                    break;
+                }
+            }
+            for (java.lang.reflect.Method method : event.getClass().getMethods()) {
+                if (method.getName().equals("setPlayerProfile") && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0].isInstance(profile)) {
+                    method.invoke(event, profile);
+                    break;
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            plugin.getLogger().fine("Skin profile injection is unavailable on this server implementation: "
+                    + failure.getMessage());
         }
-        event.setPlayerProfile(profile);
     }
 
     @EventHandler
@@ -748,7 +777,7 @@ public final class BotManager implements Listener {
         for (SpawnRequest request : spawnQueue) usedNames.remove(key(request.name()));
         spawnQueue.clear();
         rankQueue.clear();
-        spawnChunkLoadInFlight = false;
+        spawnChunkLoadInFlight.set(false);
         removeAll();
     }
 
