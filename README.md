@@ -10,6 +10,7 @@ McBots is a Paper/Purpur plugin that connects separate Minecraft Java protocol c
   - **1.21.11:** no translator required.
   - **1.21.12–26.3:** ViaBackwards (older bot client to newer server).
   - Use a translator release that explicitly supports the exact Paper/Purpur version and Java runtime.
+- **Required plugins:** LuckPerms and ProtocolLib 5.4.0 or newer on every supported platform (Spigot, Paper, Purpur and Folia). Both are hard dependencies; McBots will not enable if either is missing.
 - `online-mode=false`
 - The server must accept loopback connections on its configured listening port.
 - The plugin uses MCProtocolLib 1.21.11-1, bundled into the plugin JAR. The plugin classes and protocol library target Java 21, with the minimum Spigot API.
@@ -68,7 +69,7 @@ The plugin is compiled against Spigot API 1.21.11 and declares `api-version: '1.
 
 - McBots adds connected bot usernames to the multiplayer server-list hover sample without changing the displayed player count.
 - Paper, Purpur and Folia use the Paper server-list ping API.
-- Spigot uses ProtocolLib's server status packet hook. Install ProtocolLib 5.4.0 or newer on Spigot; it is an optional dependency and is not bundled in McBots.
+- Spigot uses ProtocolLib's server status packet hook. ProtocolLib 5.4.0 or newer is required on all platforms; it is not bundled in McBots.
 
 ## Platform and Folia compatibility
 
@@ -84,7 +85,7 @@ The plugin is compiled against Spigot API 1.21.11 and declares `api-version: '1.
 - Each bot AI update is isolated so one bot throwing an exception does not stop updates for the other bots.
 - Scheduled AI and ambient-chat tasks catch recoverable exceptions and linkage errors, log the failure, and continue on later runs.
 - Bot disconnect and shutdown cleanup tolerate scheduler shutdown races and continue cleaning up other sessions.
-- LuckPerms is an optional soft dependency; McBots continues to load without it and leaves bots in the default group when it is absent.
+- LuckPerms is a required dependency for rank discovery and rank assignment.
 - These safeguards reduce the risk of McBots task failures affecting the server, but cannot guarantee compatibility with every third-party plugin or prevent server-wide failures caused by another plugin.
 
 ## Important limits
