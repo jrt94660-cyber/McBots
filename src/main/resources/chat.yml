@@ -4,3 +4,5 @@ style: casual
 lowercase-preference: 0.7
 allow-slang: true
 max-replies-per-question: 2
+max-replies-per-message: 2
+reply-to-all-player-chat: true

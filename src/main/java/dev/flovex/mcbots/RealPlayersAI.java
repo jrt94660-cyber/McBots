@@ -1,6 +1,8 @@
 package dev.flovex.mcbots;
 
+import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -18,6 +20,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public void onEnable() {
         saveDefaultConfig();
         saveResourceIfMissing("bots.yml");
+        saveResourceIfMissing("names.yml");
         saveResourceIfMissing("chat.yml");
         botManager = new BotManager(this);
         chatManager = new ChatManager(this, botManager);
@@ -30,10 +33,42 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         if (getServer().getOnlineMode()) {
             getLogger().severe("McBots requires online-mode=false for offline bot profiles. Bot connections are disabled.");
         } else {
-            botManager.start();
-            chatManager.start();
-            getLogger().info("McBots 2.1.0 enabled. Network-connected bot clients are ready.");
+            String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+            String bridge = requiredProtocolBridge();
+            if (bridge != null && getServer().getPluginManager().getPlugin(bridge) == null) {
+                getLogger().severe("McBots uses the 1.21.11 client protocol. Install " + bridge
+                        + " (with a build compatible with Minecraft " + serverVersion + ") to translate bot connections.");
+            } else {
+                botManager.start();
+                chatManager.start();
+                getLogger().info("McBots 2.2.12 enabled for Minecraft " + serverVersion + ".");
+            }
         }
+    }
+
+    public String requiredProtocolBridge() {
+        String serverVersion = org.bukkit.Bukkit.getMinecraftVersion();
+        int comparison = compareVersions(serverVersion, "1.21.11");
+        if (comparison < 0) return "ViaVersion";
+        if (comparison > 0) return "ViaBackwards";
+        return null;
+    }
+
+    private int compareVersions(String left, String right) {
+        String[] a = left.split("\\.");
+        String[] b = right.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int av = i < a.length ? parseVersionPart(a[i]) : 0;
+            int bv = i < b.length ? parseVersionPart(b[i]) : 0;
+            if (av != bv) return Integer.compare(av, bv);
+        }
+        return 0;
+    }
+
+    private int parseVersionPart(String value) {
+        String digits = value.replaceAll("[^0-9].*$", "");
+        try { return Integer.parseInt(digits); }
+        catch (NumberFormatException ignored) { return 0; }
     }
 
     @Override
@@ -62,43 +97,62 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.0.0");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.12");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
-            sender.sendMessage(ChatColor.YELLOW + "/bot remove <amount> | removeall | ranks");
+            sender.sendMessage(ChatColor.YELLOW + "/bot movehere | ranks | syncranks | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
             return true;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "spawn" -> {
-                if (!(sender instanceof org.bukkit.entity.Player player)) {
-                    sender.sendMessage(ChatColor.RED + "Run this command in-game so the bots have a spawn location.");
+                int amount = parseAmount(args, 1, 1);
+                World world;
+                if (sender instanceof org.bukkit.entity.Player player) {
+                    world = player.getWorld();
+                } else {
+                    String configuredWorld = getConfig().getString("spawn.default-world", "world");
+                    world = Bukkit.getWorld(configuredWorld);
+                    if (world == null && !Bukkit.getWorlds().isEmpty()) world = Bukkit.getWorlds().get(0);
+                }
+                if (world == null) {
+                    sender.sendMessage(ChatColor.RED + "No loaded world is available for bot spawning.");
                     return true;
                 }
-                int amount = parseAmount(args, 1, 1);
-                int started = botManager.spawn(player, amount);
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s). They will appear after login.");
+                int started = botManager.spawn(world, amount);
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s) in world " + world.getName() + ". They will appear after login.");
             }
             case "spawnrank" -> {
-                if (!(sender instanceof org.bukkit.entity.Player player)) {
-                    sender.sendMessage(ChatColor.RED + "Run this command in-game.");
-                    return true;
-                }
                 if (args.length < 3) {
                     sender.sendMessage(ChatColor.RED + "Usage: /bot spawnrank <rank> <amount>");
                     return true;
                 }
-                int started = botManager.spawnRank(player, args[1], parseAmount(args, 2, 1));
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) assigned to LuckPerms group " + args[1] + ".");
+                World world = resolveSpawnWorld(sender);
+                if (world == null) {
+                    sender.sendMessage(ChatColor.RED + "No loaded world is available. Set spawn.default-world in config.yml.");
+                    return true;
+                }
+                int started = botManager.spawnRank(world, args[1], parseAmount(args, 2, 1));
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) assigned to LuckPerms group " + args[1] + " in " + world.getName() + ".");
             }
             case "spawnconfigured" -> {
+                World world = resolveSpawnWorld(sender);
+                if (world == null) {
+                    sender.sendMessage(ChatColor.RED + "No loaded world is available. Set spawn.default-world in config.yml.");
+                    return true;
+                }
+                int started = botManager.spawnConfigured(world);
+                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) using configured rank quotas in " + world.getName() + ".");
+            }
+            case "movehere" -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) {
                     sender.sendMessage(ChatColor.RED + "Run this command in-game.");
                     return true;
                 }
-                int started = botManager.spawnConfigured(player);
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) using configured rank quotas.");
+                int moved = botManager.moveHere(player);
+                sender.sendMessage(ChatColor.GREEN + "Teleported " + moved + " bot(s) to your location.");
             }
             case "ranks" -> sender.sendMessage(ChatColor.AQUA + botManager.rankSummary());
+            case "syncranks" -> sender.sendMessage(ChatColor.GREEN + "Generated " + botManager.syncLuckPermsGroups() + " rank entries from LuckPerms.");
             case "remove" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.remove(parseAmount(args, 1, 1)) + " bot(s).");
             case "removeall" -> sender.sendMessage(ChatColor.GREEN + "Disconnected " + botManager.removeAll() + " bot(s).");
             case "count" -> sender.sendMessage(ChatColor.AQUA + "Connected bots: " + botManager.count());
@@ -121,15 +175,23 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         return true;
     }
 
+    private World resolveSpawnWorld(CommandSender sender) {
+        if (sender instanceof org.bukkit.entity.Player player) return player.getWorld();
+        String configuredWorld = getConfig().getString("spawn.default-world", "world");
+        World world = Bukkit.getWorld(configuredWorld);
+        if (world == null && !Bukkit.getWorlds().isEmpty()) world = Bukkit.getWorlds().get(0);
+        return world;
+    }
+
     private int parseAmount(String[] args, int index, int fallback) {
         if (args.length <= index) return fallback;
-        try { return Math.max(1, Math.min(50, Integer.parseInt(args[index]))); }
+        try { return Math.max(1, Math.min(100, Integer.parseInt(args[index]))); }
         catch (NumberFormatException ignored) { return fallback; }
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "ranks", "remove", "removeall", "count", "list", "info", "say", "reload");
+        if (args.length == 1) return List.of("spawn", "spawnrank", "spawnconfigured", "movehere", "ranks", "syncranks", "remove", "removeall", "count", "list", "info", "say", "reload");
         if (args.length == 2 && List.of("spawn", "remove").contains(args[0].toLowerCase(Locale.ROOT))) return List.of("1", "3", "5", "10");
         if (args.length == 2 && args[0].equalsIgnoreCase("spawnrank")) return botManager.configuredRanks();
         if (args.length == 2 && List.of("info", "say").contains(args[0].toLowerCase(Locale.ROOT))) return botManager.names();

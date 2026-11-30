@@ -1,4 +1,7 @@
-# McBots 2.1.0
+# McBots 2.2.12
+# Supports Paper/Purpur API 1.21+ through 26.3.
+# For 1.21.0-1.21.10, install ViaVersion. For 1.21.12+ and 26.x, install ViaBackwards.
+# 1.21.11 can connect directly.
 # This plugin opens real offline-mode Java client connections to this Paper server.
 connection:
   # 127.0.0.1 is correct when the plugin and server run in the same JVM/host.
@@ -6,82 +9,32 @@ connection:
   # 0 uses the server's configured listening port.
   port: 0
 
+spawn:
+  # Random spawn radius in blocks from this world's spawn point. Chunks are loaded asynchronously and spawn requests are throttled.
+  random-radius: 1500
+  # Minimum horizontal distance between any two bot spawn locations.
+  minimum-distance: 200
+
 bots:
-  max-count: 500
-  # Used by /bot spawn <amount> when no rank is specified.
-  default-rank: default
+  max-count: 100
   equip-default-gear: true
 
-names:
-  - Kairoz
-  - xNexify
-  - Vyntr
-  - ItsRenz
-  - KyroFN
-  - Jaxen
-  - Noxify
-  - Zyro
-  - Renzqt
-  - Klyro
-  - Vexon
-  - Drayx
-  - Zayven
-  - Rhyx
-  - Kaizen
-  - Axero
-  - Vexel
-  - Kairox
-  - Nexar
-  - Renzu
-  - Zyven
-  - Kryzen
-  - Xyro
-  - Jexon
-  - Arvyn
-  - Vynox
-  - Zayro
-  - Kyzen
-  - Draxen
-  - Xevin
-  - Rylox
-  - Nexon
-  - Aven
-  - Zenix
-  - Jirox
-  - Klyx
-  - Raxen
-  - Veyro
-  - Xyven
-  - Zorix
-  - Kyrova
 
-# Number of bot accounts assigned to each LuckPerms primary group.
-# Default setup spawns 20 bots, all assigned to the default group.
-# Edit these values, then run /bot spawnconfigured.
-# All groups must already exist in LuckPerms. Counts are independent quotas.
-rank-bots:
-  founder: 0
-  owner: 0
-  dev: 0
-  manager: 0
-  admin: 0
-  mod: 0
-  helper: 0
-  patron++: 0
-  patron+: 0
-  patron: 0
-  famous: 0
-  media+: 0
-  media: 0
-  booster: 0
-  default: 20
+# Rank quotas are generated automatically from loaded LuckPerms groups.
+# Set the desired bot count beside each generated group under rank-bots.
+# Run /bot syncranks to refresh the list without restarting.
+rank-bots: {}
 
 behavior:
   roam: true
+  # 25-block radius = 50x50-block circular roaming area around each bot's spawn.
+  roam-radius: 25.0
 
 combat:
   enabled: true
-  target-range: 20.0
+  # Bots only acquire players they can see within six blocks.
+  target-range: 6.0
+  # Follow targets and attack with the equipped sword when within melee reach.
 
 # Optional offline-profile skins. Paste the Base64 textures property value,
 # and its Mojang signature when available. The key must match a bot username.
@@ -93,5 +46,7 @@ combat:
 chat:
   enabled: true
   ambient-interval-seconds: 180
-  question-response-chance: 0.65
+  # Reply to every non-bot player chat message when bots are online.
+  question-response-chance: 1.0
   max-bot-replies-per-question: 2
+  max-bot-replies-per-message: 2
