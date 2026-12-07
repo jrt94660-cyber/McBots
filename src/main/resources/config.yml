@@ -1,5 +1,5 @@
-# McBots 2.2.12
-# Supports Paper/Purpur API 1.21+ through 26.3.
+# McBots 2.2.14
+# Supports Spigot, Paper, Purpur and Folia 1.21.11 through 26.3.
 # For 1.21.0-1.21.10, install ViaVersion. For 1.21.12+ and 26.x, install ViaBackwards.
 # 1.21.11 can connect directly.
 # This plugin opens real offline-mode Java client connections to this Paper server.
