@@ -117,7 +117,7 @@ public final class BotManager implements Listener {
     }
 
     private int spawnWithRank(World world, int requested, String rank) {
-        if (Bukkit.getOnlineMode() || world == null || rank == null
+        if (!plugin.areBotConnectionsEnabled() || Bukkit.getOnlineMode() || world == null || rank == null
                 || !isValidGroupName(rank)) return 0;
         String bridge = plugin.requiredProtocolBridge();
         if (bridge != null && Bukkit.getPluginManager().getPlugin(bridge) == null) {
@@ -369,11 +369,14 @@ public final class BotManager implements Listener {
                     .create();
             session.setFlag(MinecraftConstants.SESSION_SERVICE_KEY, new SessionService());
             BotConnection connection = new BotConnection(name, session, rank);
+            java.util.concurrent.atomic.AtomicBoolean loggedIn = new java.util.concurrent.atomic.AtomicBoolean(false);
             connections.put(key(name), connection);
+            plugin.getLogger().info("Connecting bot " + name + " to " + host + ":" + port
+                    + " using the 1.21.11 client protocol.");
             session.addListener(new SessionAdapter() {
                 @Override
                 public void packetReceived(Session ignored, org.geysermc.mcprotocollib.network.packet.Packet packet) {
-                    if (packet instanceof ClientboundLoginPacket) {
+                    if (packet instanceof ClientboundLoginPacket && loggedIn.compareAndSet(false, true)) {
                         plugin.getLogger().info("Bot client logged in: " + name);
                     }
                 }
@@ -388,7 +391,12 @@ public final class BotManager implements Listener {
                             pendingSpawns.remove(key(name));
                             pendingRanks.remove(key(name));
                             usedNames.remove(key(name));
-                            plugin.getLogger().info("Bot client disconnected: " + name);
+                            if (!loggedIn.get()) {
+                                plugin.getLogger().warning("Bot " + name
+                                        + " disconnected before login completed. Protocol/server response: " + event);
+                            } else {
+                                plugin.getLogger().info("Bot client disconnected: " + name);
+                            }
                         });
                     } catch (IllegalPluginAccessException ignored) {
                         // Server shutdown raced the network disconnect; shutdown cleanup owns the state.
@@ -396,12 +404,13 @@ public final class BotManager implements Listener {
                 }
             });
             session.connect();
-        } catch (Exception exception) {
+        } catch (Exception | LinkageError exception) {
             connections.remove(key(name));
             pendingSpawns.remove(key(name));
             pendingRanks.remove(key(name));
             usedNames.remove(key(name));
-            plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not connect bot " + name, exception);
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not connect bot " + name
+                    + " to " + host + ":" + port + ". Check the protocol bridge and server connection.", exception);
         }
     }
 
