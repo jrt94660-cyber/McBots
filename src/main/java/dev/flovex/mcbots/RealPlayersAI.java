@@ -105,7 +105,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     private int[] parseVersion(String value) {
         if (value == null) return null;
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("(?<![0-9])(\\\\d+)\\\\.(\\\\d+)(?:\\\\.(\\\\d+))?")
+                .compile("(?<![0-9])(\\d+)\\.(\\d+)(?:\\.(\\d+))?")
                 .matcher(value);
         if (!matcher.find()) return null;
         try {
