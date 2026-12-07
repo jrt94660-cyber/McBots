@@ -120,7 +120,7 @@ public final class BotManager implements Listener {
         if (!plugin.areBotConnectionsEnabled() || Bukkit.getOnlineMode() || world == null || rank == null
                 || !isValidGroupName(rank)) return 0;
         String bridge = plugin.requiredProtocolBridge();
-        if (bridge != null && Bukkit.getPluginManager().getPlugin(bridge) == null) {
+        if (bridge != null && !Bukkit.getPluginManager().isPluginEnabled(bridge)) {
             plugin.getLogger().severe("Bot connections require " + bridge + " for server version "
                     + Bukkit.getBukkitVersion() + " because McBots uses the 1.21.11 client protocol.");
             return 0;
