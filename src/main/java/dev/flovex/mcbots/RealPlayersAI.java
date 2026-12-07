@@ -16,6 +16,8 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     private BotManager botManager;
     private ChatManager chatManager;
     private ServerListNames serverListNames;
+    private volatile boolean botConnectionsEnabled;
+    private volatile String botConnectionsDisabledReason = "Bot connections have not been initialized.";
 
     @Override
     public void onEnable() {
@@ -32,26 +34,46 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             getCommand("bot").setExecutor(this);
             getCommand("bot").setTabCompleter(this);
         }
+        initializeBotConnections();
+    }
+
+    private void initializeBotConnections() {
+        botConnectionsEnabled = false;
+        String serverVersion = Bukkit.getBukkitVersion();
         if (getServer().getOnlineMode()) {
-            getLogger().severe("McBots requires online-mode=false for offline bot profiles. Bot connections are disabled.");
-        } else {
-            String serverVersion = Bukkit.getBukkitVersion();
-            if (!isSupportedMinecraftVersion(serverVersion)) {
-                getLogger().severe("McBots supports Minecraft 1.21.11 through 26.3. Detected " + serverVersion + "; bot connections are disabled.");
-                return;
-            }
-            String bridge = requiredProtocolBridge();
-            if (bridge != null && getServer().getPluginManager().getPlugin(bridge) == null) {
-                getLogger().severe("McBots uses the 1.21.11 client protocol. Install " + bridge
-                        + " (with a build compatible with Minecraft " + serverVersion + ") to translate bot connections.");
-            } else {
-                botManager.start();
-                chatManager.start();
-                serverListNames.start();
-                getLogger().info("McBots 2.2.14 enabled for Minecraft " + serverVersion
-                        + (SchedulerAdapter.isFolia() ? " (Folia scheduler mode)." : "."));
-            }
+            botConnectionsDisabledReason = "McBots requires online-mode=false for offline bot profiles.";
+            getLogger().severe(botConnectionsDisabledReason + " Bot connections are disabled.");
+            return;
         }
+        if (!isSupportedMinecraftVersion(serverVersion)) {
+            botConnectionsDisabledReason = "Unsupported Minecraft version: " + serverVersion
+                    + " (supported: 1.21.11 through 26.3).";
+            getLogger().severe("McBots " + botConnectionsDisabledReason + " Bot connections are disabled.");
+            return;
+        }
+        String bridge = requiredProtocolBridge();
+        if (bridge != null && !getServer().getPluginManager().isPluginEnabled(bridge)) {
+            botConnectionsDisabledReason = "The required protocol bridge " + bridge
+                    + " is not enabled for Minecraft " + serverVersion + ".";
+            getLogger().severe("McBots uses the 1.21.11 client protocol. " + botConnectionsDisabledReason);
+            return;
+        }
+
+        botManager.start();
+        chatManager.start();
+        serverListNames.start();
+        botConnectionsEnabled = true;
+        botConnectionsDisabledReason = null;
+        getLogger().info("McBots 2.2.15 enabled for Minecraft " + serverVersion
+                + (SchedulerAdapter.isFolia() ? " (Folia scheduler mode)." : "."));
+    }
+
+    public boolean areBotConnectionsEnabled() {
+        return botConnectionsEnabled;
+    }
+
+    public String getBotConnectionsDisabledReason() {
+        return botConnectionsDisabledReason == null ? "Unknown startup failure." : botConnectionsDisabledReason;
     }
 
     public boolean isSupportedMinecraftVersion(String serverVersion) {
@@ -60,31 +82,47 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     }
 
     public String requiredProtocolBridge() {
-        String serverVersion = Bukkit.getBukkitVersion();
-        int comparison = compareVersions(serverVersion, "1.21.11");
+        int comparison = compareVersions(Bukkit.getBukkitVersion(), "1.21.11");
         if (comparison < 0) return null;
         if (comparison > 0) return "ViaBackwards";
         return null;
     }
 
     private int compareVersions(String left, String right) {
-        // Bukkit#getBukkitVersion includes the API suffix (for example -R0.1-SNAPSHOT).
-        left = left.split("-", 2)[0];
-        right = right.split("-", 2)[0];
-        String[] a = left.split("\\.");
-        String[] b = right.split("\\.");
-        for (int i = 0; i < Math.max(a.length, b.length); i++) {
-            int av = i < a.length ? parseVersionPart(a[i]) : 0;
-            int bv = i < b.length ? parseVersionPart(b[i]) : 0;
-            if (av != bv) return Integer.compare(av, bv);
+        int[] a = parseVersion(left);
+        int[] b = parseVersion(right);
+        if (a == null || b == null) return -1;
+        for (int i = 0; i < 3; i++) {
+            if (a[i] != b[i]) return Integer.compare(a[i], b[i]);
         }
         return 0;
     }
 
-    private int parseVersionPart(String value) {
-        String digits = value.replaceAll("[^0-9].*$", "");
-        try { return Integer.parseInt(digits); }
-        catch (NumberFormatException ignored) { return 0; }
+    /**
+     * Read only the Minecraft major.minor.patch tuple. Paper build metadata such as
+     * "26.3.build.265-stable" is not part of the Minecraft version and must be ignored.
+     */
+    private int[] parseVersion(String value) {
+        if (value == null) return null;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(?<![0-9])(\\\\d+)\\\\.(\\\\d+)(?:\\\\.(\\\\d+))?")
+                .matcher(value);
+        if (!matcher.find()) return null;
+        try {
+            return new int[] {
+                    Integer.parseInt(matcher.group(1)),
+                    Integer.parseInt(matcher.group(2)),
+                    matcher.group(3) == null ? 0 : Integer.parseInt(matcher.group(3))
+            };
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private boolean requireBotConnections(CommandSender sender) {
+        if (botConnectionsEnabled) return true;
+        sender.sendMessage(ChatColor.RED + "Bot connections are disabled: " + getBotConnectionsDisabledReason());
+        return false;
     }
 
     @Override
@@ -101,7 +139,8 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public void reloadPlugin() {
         reloadConfig();
         botManager.reload();
-        chatManager.reload();
+        if (botConnectionsEnabled) chatManager.reload();
+        else chatManager.stop();
     }
 
     private boolean allowed(CommandSender sender) {
@@ -114,7 +153,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!allowed(sender)) return true;
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.14");
+            sender.sendMessage(ChatColor.AQUA + "McBots 2.2.15");
             sender.sendMessage(ChatColor.YELLOW + "/bot spawn <amount> | spawnrank <rank> <amount> | spawnconfigured");
             sender.sendMessage(ChatColor.YELLOW + "/bot movehere | ranks | syncranks | remove <amount> | removeall | ranks");
             sender.sendMessage(ChatColor.YELLOW + "/bot count | list | info <name> | say <name> <message> | reload");
@@ -122,6 +161,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "spawn" -> {
+                if (!requireBotConnections(sender)) return true;
                 int amount = parseAmount(args, 1, 1);
                 World world;
                 if (sender instanceof org.bukkit.entity.Player player) {
@@ -139,6 +179,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                 sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s) in world " + world.getName() + ". They will appear after login.");
             }
             case "spawnrank" -> {
+                if (!requireBotConnections(sender)) return true;
                 if (args.length < 3) {
                     sender.sendMessage(ChatColor.RED + "Usage: /bot spawnrank <rank> <amount>");
                     return true;
@@ -152,6 +193,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                 sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) assigned to LuckPerms group " + args[1] + " in " + world.getName() + ".");
             }
             case "spawnconfigured" -> {
+                if (!requireBotConnections(sender)) return true;
                 World world = resolveSpawnWorld(sender);
                 if (world == null) {
                     sender.sendMessage(ChatColor.RED + "No loaded world is available. Set spawn.default-world in config.yml.");
