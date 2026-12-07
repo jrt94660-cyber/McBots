@@ -176,7 +176,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                     return true;
                 }
                 int started = botManager.spawn(world, amount);
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot connection(s) in world " + world.getName() + ". They will appear after login.");
+                sendSpawnResult(sender, started, "bot connection(s) in world " + world.getName());
             }
             case "spawnrank" -> {
                 if (!requireBotConnections(sender)) return true;
@@ -190,7 +190,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                     return true;
                 }
                 int started = botManager.spawnRank(world, args[1], parseAmount(args, 2, 1));
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) assigned to LuckPerms group " + args[1] + " in " + world.getName() + ".");
+                sendSpawnResult(sender, started, "bot(s) assigned to LuckPerms group " + args[1] + " in " + world.getName());
             }
             case "spawnconfigured" -> {
                 if (!requireBotConnections(sender)) return true;
@@ -200,7 +200,7 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
                     return true;
                 }
                 int started = botManager.spawnConfigured(world);
-                sender.sendMessage(ChatColor.GREEN + "Started " + started + " bot(s) using configured rank quotas in " + world.getName() + ".");
+                sendSpawnResult(sender, started, "bot(s) using configured rank quotas in " + world.getName());
             }
             case "movehere" -> {
                 if (!(sender instanceof org.bukkit.entity.Player player)) {
@@ -232,6 +232,15 @@ public final class RealPlayersAI extends JavaPlugin implements CommandExecutor, 
             default -> sender.sendMessage(ChatColor.RED + "Unknown subcommand. Use /bot.");
         }
         return true;
+    }
+
+    private void sendSpawnResult(CommandSender sender, int queued, String description) {
+        if (queued <= 0) {
+            sender.sendMessage(ChatColor.RED + "No bots were queued. Check bots.max-count, names.yml, rank-bots, and the server console.");
+            return;
+        }
+        sender.sendMessage(ChatColor.GREEN + "Queued " + queued + " " + description
+                + ". They will appear after their client login completes.");
     }
 
     private World resolveSpawnWorld(CommandSender sender) {
